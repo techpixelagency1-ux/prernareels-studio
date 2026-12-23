@@ -16,7 +16,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.random.Random
 
-const val APP_VERSION = "5.5.0"
+const val APP_VERSION = "5.6.0"
 const val LIVE_BASE_URL = "https://prernareels-studio.vercel.app"
 const val GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com/techpixelagency1-ux/prernareels-studio/main/public"
 
@@ -59,6 +59,66 @@ data class QuoteTemplate(
 
 val kTemplates = listOf(
     QuoteTemplate(
+        id = "royal_purple",
+        name = "Royal Velvet",
+        drawableRes = R.drawable.tpl_royal_purple,
+        outerColor = 0xFF1A1026.toInt(),
+        textColor = 0xFFFFF8E7.toInt(),
+        mutedColor = 0xFFFFD666.toInt(),
+        isDark = true,
+        safeLeft = 0.14f, safeTop = 0.18f, safeWidth = 0.72f, safeHeight = 0.64f,
+        pillBg = 0x440D0716.toInt(),
+        pillText = 0xFFFFD60A.toInt(),
+    ),
+    QuoteTemplate(
+        id = "rose_petal",
+        name = "Rose Petal",
+        drawableRes = R.drawable.tpl_rose_petal,
+        outerColor = 0xFFCBA6A1.toInt(),
+        textColor = 0xFF2E1E1D.toInt(),
+        mutedColor = 0xFF7B5450.toInt(),
+        isDark = false,
+        safeLeft = 0.22f, safeTop = 0.16f, safeWidth = 0.56f, safeHeight = 0.68f,
+        pillBg = 0xE0FFF9F7.toInt(),
+        pillText = 0xFF422726.toInt(),
+    ),
+    QuoteTemplate(
+        id = "kraft_note",
+        name = "Kraft Note",
+        drawableRes = R.drawable.tpl_kraft_note,
+        outerColor = 0xFFD9CDB8.toInt(),
+        textColor = 0xFF2A2118.toInt(),
+        mutedColor = 0xFF6B5844.toInt(),
+        isDark = false,
+        safeLeft = 0.17f, safeTop = 0.20f, safeWidth = 0.66f, safeHeight = 0.60f,
+        pillBg = 0xE0FAF5EC.toInt(),
+        pillText = 0xFF3E3021.toInt(),
+    ),
+    QuoteTemplate(
+        id = "moody_twilight",
+        name = "Obsidian Gold",
+        drawableRes = R.drawable.tpl_moody_twilight,
+        outerColor = 0xFF141414.toInt(),
+        textColor = 0xFFFFF8EA.toInt(),
+        mutedColor = 0xFFE6C56B.toInt(),
+        isDark = true,
+        safeLeft = 0.14f, safeTop = 0.18f, safeWidth = 0.72f, safeHeight = 0.64f,
+        pillBg = 0x33FFD60A.toInt(),
+        pillText = 0xFFFFE594.toInt(),
+    ),
+    QuoteTemplate(
+        id = "minimal_ivory",
+        name = "Cream Gold",
+        drawableRes = R.drawable.tpl_minimal_ivory,
+        outerColor = 0xFFE2D8C8.toInt(),
+        textColor = 0xFF2B2219.toInt(),
+        mutedColor = 0xFF7A654A.toInt(),
+        isDark = false,
+        safeLeft = 0.24f, safeTop = 0.20f, safeWidth = 0.52f, safeHeight = 0.60f,
+        pillBg = 0xDCFFFDF7.toInt(),
+        pillText = 0xFF473726.toInt(),
+    ),
+    QuoteTemplate(
         id = "torn_blush",
         name = "Torn Blush",
         drawableRes = R.drawable.tpl_torn_blush,
@@ -68,7 +128,7 @@ val kTemplates = listOf(
         isDark = false,
         safeLeft = 0.16f, safeTop = 0.15f, safeWidth = 0.68f, safeHeight = 0.68f,
         rotationDeg = 0f,
-        pillBg = 0xD8FFFFFF.toInt(),
+        pillBg = 0xDCFFFFFF.toInt(),
         pillText = 0xFF3A2C27.toInt(),
     ),
     QuoteTemplate(
@@ -80,7 +140,7 @@ val kTemplates = listOf(
         mutedColor = 0xFF705F4C.toInt(),
         isDark = false,
         safeLeft = 0.22f, safeTop = 0.23f, safeWidth = 0.55f, safeHeight = 0.55f,
-        pillBg = 0xD8FCF8F0.toInt(),
+        pillBg = 0xDCFCF8F0.toInt(),
         pillText = 0xFF3E3226.toInt(),
     ),
     QuoteTemplate(
@@ -96,30 +156,6 @@ val kTemplates = listOf(
         pillText = 0xFF382210.toInt(),
         topPaddingRatio = 0.145f,
         bottomPaddingRatio = 0.135f,
-    ),
-    QuoteTemplate(
-        id = "moody_twilight",
-        name = "Charcoal",
-        drawableRes = R.drawable.tpl_moody_twilight,
-        outerColor = 0xFF221E1B.toInt(),
-        textColor = 0xFFF6F0E6.toInt(),
-        mutedColor = 0xFFC5B8A8.toInt(),
-        isDark = true,
-        safeLeft = 0.14f, safeTop = 0.18f, safeWidth = 0.72f, safeHeight = 0.64f,
-        pillBg = 0x33FFFFFF.toInt(),
-        pillText = 0xFFEFE7DA.toInt(),
-    ),
-    QuoteTemplate(
-        id = "minimal_ivory",
-        name = "Ivory",
-        drawableRes = R.drawable.tpl_minimal_ivory,
-        outerColor = 0xFFEFECE6.toInt(),
-        textColor = 0xFF231E1B.toInt(),
-        mutedColor = 0xFF6B5F56.toInt(),
-        isDark = false,
-        safeLeft = 0.14f, safeTop = 0.18f, safeWidth = 0.72f, safeHeight = 0.64f,
-        pillBg = 0x189E4738.toInt(),
-        pillText = 0xFF4A3932.toInt(),
     ),
 )
 
@@ -347,7 +383,7 @@ class StudioRepository(private val ctx: Context) {
         if (conn.responseCode == 200) {
             val j = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val latest = j.optString("version", APP_VERSION)
-            val url = j.optString("apkUrl", "$LIVE_BASE_URL/PrernaReels-Studio-v5.5-AndroidStudio.apk")
+            val url = j.optString("apkUrl", "$LIVE_BASE_URL/PrernaReels-Studio-v5.6-AndroidStudio.apk")
             if (compareSemver(latest, APP_VERSION) > 0) Pair(latest, url) else null
         } else null
     }.getOrNull()

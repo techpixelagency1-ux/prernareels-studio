@@ -161,9 +161,13 @@ object CardRenderer {
 
         if (post.showQuoteMark) {
             val qPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (tpl.isDark || hasCustomBg) 0x55FFFFFF else 0x44412B26
+                color = when {
+                    tpl.id == "royal_purple" || tpl.id == "moody_twilight" -> 0xAAFFD60A.toInt()
+                    tpl.isDark || hasCustomBg -> 0x77FFFFFF
+                    else -> 0x48412B26
+                }
                 this.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-                textSize = 86f * scale
+                textSize = 90f * scale
                 textAlign = Paint.Align.CENTER
             }
             canvas.drawText("“", 0f, cursorY + 46f * scale, qPaint)
@@ -239,19 +243,19 @@ object CardRenderer {
 
                 val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
-                    color = 0xFFE4B653.toInt()
+                    color = 0xFFFFD60A.toInt()
                     strokeWidth = 3.5f * scale
                 }
                 canvas.drawPath(clipPath, ringPaint)
             }
         }
 
-        // Optional Bottom @handle Watermark (centered at bottom if logo isn't occupying bottom)
+        // Optional Bottom @handle Watermark (clean pill across all luxury paper styles)
         if (post.showWatermark && account.handle.isNotBlank()) {
             val wmPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 textSize = 25f * scale
                 this.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                color = if (tpl.isDark || hasCustomBg) 0xE6F6F0E6.toInt() else tpl.pillText
+                color = if (hasCustomBg) 0xF0FFFFFF.toInt() else tpl.pillText
                 textAlign = Paint.Align.CENTER
             }
             val wmY = if (!hasCustomBg && tpl.id == "vintage_scroll" && h == w) {
@@ -261,8 +265,8 @@ object CardRenderer {
             }
             val handle = account.handle.trim()
             val tw = wmPaint.measureText(handle)
-            if (!tpl.isDark && !hasCustomBg && (tpl.id == "torn_blush" || tpl.id == "scrapbook_floral")) {
-                val pill = RectF(w / 2f - tw / 2f - 22f * scale, wmY - 26f * scale, w / 2f + tw / 2f + 22f * scale, wmY + 14f * scale)
+            if (!hasCustomBg) {
+                val pill = RectF(w / 2f - tw / 2f - 24f * scale, wmY - 26f * scale, w / 2f + tw / 2f + 24f * scale, wmY + 14f * scale)
                 canvas.drawRoundRect(pill, 24f * scale, 24f * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tpl.pillBg })
             }
             canvas.drawText(handle, w / 2f, wmY + 1f * scale, wmPaint)
