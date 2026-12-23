@@ -268,6 +268,7 @@ fun GlassDrawerContent(
     streak: Int,
     archiveCount: Int,
     lockConfig: LockConfig,
+    remindersEnabled: Boolean,
     currentTab: Int,
     onNavigate: (Int) -> Unit,
     onOpenArchive: () -> Unit,
@@ -277,6 +278,10 @@ fun GlassDrawerContent(
     onRegenDay: () -> Unit,
     onAddPage: () -> Unit,
     onOpenSetup: () -> Unit,
+    onToggleReminders: () -> Unit,
+    onExportBatch: () -> Unit,
+    onOpenBackup: () -> Unit,
+    onOpenTrust: () -> Unit,
     onLockNow: () -> Unit,
 ) {
     ModalDrawerSheet(
@@ -356,6 +361,7 @@ fun GlassDrawerContent(
                 modifier = Modifier.padding(start = 8.dp, bottom = 6.dp),
             )
             DrawerRow(Icons.Outlined.AutoAwesome, "Regenerate Today's Posts", null, false, tint = GlassPalette.Gold) { onRegenDay() }
+            DrawerRow(Icons.Outlined.Download, "Export All Today's HD", "$batchCount", false, tint = GlassPalette.Emerald) { onExportBatch() }
             DrawerRow(Icons.Outlined.Upload, "Upload Custom Logo", null, false) { onUploadLogo() }
             DrawerRow(Icons.Outlined.PersonAdd, "Add Instagram Page", null, false) { onAddPage() }
             DrawerRow(Icons.Outlined.Tune, "Page Setup Wizard", null, false) { onOpenSetup() }
@@ -365,13 +371,20 @@ fun GlassDrawerContent(
             Spacer(Modifier.height(14.dp))
 
             Text(
-                "SECURITY & UPDATES",
+                "SECURITY, BACKUP & TRUST",
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.6.sp,
                 color = GlassPalette.TextMuted,
                 modifier = Modifier.padding(start = 8.dp, bottom = 6.dp),
             )
+            DrawerRow(
+                Icons.Outlined.NotificationsActive,
+                "Daily Slot Reminders",
+                if (remindersEnabled) "ON" else "OFF",
+                false,
+                tint = if (remindersEnabled) GlassPalette.Emerald else GlassPalette.TextPrimary,
+            ) { onToggleReminders() }
             DrawerRow(
                 Icons.Outlined.Fingerprint,
                 "Biometric App Lock",
@@ -382,6 +395,8 @@ fun GlassDrawerContent(
             if (lockConfig.enabled) {
                 DrawerRow(Icons.Outlined.Lock, "Lock App Now", null, false, tint = GlassPalette.Rose) { onLockNow() }
             }
+            DrawerRow(Icons.Outlined.CloudDone, "Backup & Restore Data", null, false) { onOpenBackup() }
+            DrawerRow(Icons.Outlined.VerifiedUser, "Privacy, Trust & Share App", null, false, tint = GlassPalette.Gold) { onOpenTrust() }
             DrawerRow(Icons.Outlined.Sync, "Sync Quotes & Updates", "v$APP_VERSION", false) { onSync() }
 
             Spacer(Modifier.weight(1f))

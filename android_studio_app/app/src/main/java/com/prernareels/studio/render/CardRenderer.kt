@@ -18,6 +18,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
 import com.prernareels.studio.R
 import com.prernareels.studio.data.CardFormat
 import com.prernareels.studio.data.IgAccount
@@ -31,6 +32,14 @@ import java.io.FileOutputStream
 object CardRenderer {
     private val drawableCache = mutableMapOf<Int, Bitmap>()
     private val fileCache = mutableMapOf<String, Bitmap>()
+    private val fontCache = mutableMapOf<Int, Typeface>()
+
+    private fun getFont(ctx: Context, resId: Int, fallback: Typeface): Typeface {
+        fontCache[resId]?.let { return it }
+        return runCatching {
+            ResourcesCompat.getFont(ctx, resId)?.also { fontCache[resId] = it } ?: fallback
+        }.getOrDefault(fallback)
+    }
 
     private fun getDrawableBitmap(ctx: Context, resId: Int): Bitmap? {
         drawableCache[resId]?.let { if (!it.isRecycled) return it }
@@ -111,11 +120,21 @@ object CardRenderer {
             else -> tpl.mutedColor
         }
 
+        val isEnglishPage = account.language.equals("english", ignoreCase = true) ||
+            account.niche in setOf("fitness", "business", "motivation_en", "quotes_en")
+
         val typeface = when (post.fontId) {
+            "tiro" -> getFont(ctx, R.font.font_tiro_hindi, Typeface.SERIF)
+            "kalam" -> getFont(ctx, R.font.font_kalam, Typeface.SERIF)
+            "poppins" -> getFont(ctx, R.font.font_poppins_bold, Typeface.DEFAULT_BOLD)
             "serif_bold" -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
             "italic" -> Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-            "sans" -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            else -> Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+            "sans" -> getFont(ctx, R.font.font_poppins_bold, Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD))
+            else -> if (isEnglishPage) {
+                getFont(ctx, R.font.font_poppins_bold, Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD))
+            } else {
+                getFont(ctx, R.font.font_tiro_hindi, Typeface.SERIF)
+            }
         }
 
         val alignment = when (post.align) {

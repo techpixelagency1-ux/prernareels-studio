@@ -1,14 +1,18 @@
 package com.prernareels.studio
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import com.prernareels.studio.data.*
 import com.prernareels.studio.lock.NativeBiometricLockScreen
+import com.prernareels.studio.notify.ReminderScheduler
 import com.prernareels.studio.render.CardRenderer
 import com.prernareels.studio.ui.*
 import com.prernareels.studio.update.*
@@ -232,6 +237,14 @@ private fun PrernaReelsNativeApp(
     var showCustomDialog by remember { mutableStateOf(false) }
     var showAddPageDialog by remember { mutableStateOf(false) }
     var showLockDialog by remember { mutableStateOf(false) }
+    var showEditStatsDialog by remember { mutableStateOf(false) }
+    var showMetaApiDialog by remember { mutableStateOf(false) }
+    var showBackupDialog by remember { mutableStateOf(false) }
+    var showTrustDialog by remember { mutableStateOf(false) }
+    var remindersEnabled by remember { mutableStateOf(repo.isRemindersEnabled()) }
+    var statsSyncing by remember { mutableStateOf(false) }
+    var metaApiError by remember { mutableStateOf("") }
+    var exportingBatch by remember { mutableStateOf(false) }
     var syncing by remember { mutableStateOf(false) }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
 
@@ -426,6 +439,10 @@ private fun PrernaReelsNativeApp(
             showCustomDialog -> showCustomDialog = false
             showAddPageDialog -> showAddPageDialog = false
             editingAccount != null -> editingAccount = null
+            showEditStatsDialog -> showEditStatsDialog = false
+            showMetaApiDialog -> showMetaApiDialog = false
+            showBackupDialog -> showBackupDialog = false
+            showTrustDialog -> showTrustDialog = false
             showLockDialog -> showLockDialog = false
             availableUpdate != null && !downloadingUpdate -> availableUpdate = null
             tab == 0 && filterSlot != "All" -> filterSlot = "All"
@@ -442,6 +459,154 @@ private fun PrernaReelsNativeApp(
         }
     }
 
+    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        onExternalAction(false)
+        if (granted) {
+            remindersEnabled = true
+            repo.setRemindersEnabled(true)
+            ReminderScheduler.setRemindersEnabled(ctx, true)
+            Toast.makeText(ctx, "Daily Reminders ON (8:30 AM, 1 PM, 6:30 PM, 9:30 PM) ✓", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(ctx, "Allow notifications to get daily post reminders", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        onExternalAction(false)
+        if (uri != null) {
+            runCatching {
+                val json = repo.exportBackupJson()
+                ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+                Toast.makeText(ctx, "Backup saved safely ✓", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(ctx, "Backup failed: ${it.localizedMessage}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val backupRestoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        onExternalAction(false)
+        if (uri != null) {
+            runCatching {
+                val raw = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val count = repo.importBackupJson(raw)
+                if (count > 0) {
+                    val reloaded = repo.loadAccounts()
+                    accounts = reloaded
+                    activeId = repo.loadActiveAccountId(reloaded)
+                    remindersEnabled = repo.isRemindersEnabled()
+                    ReminderScheduler.setRemindersEnabled(ctx, remindersEnabled)
+                    batch = repo.loadPosts(activeId, "batch")
+                    library = repo.loadPosts(activeId, "library")
+                    showBackupDialog = false
+                    Toast.makeText(ctx, "Restored $count Instagram page(s) ✓", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(ctx, "No valid pages found in backup file", Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure {
+                Toast.makeText(ctx, "Invalid backup file", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun toggleDailyReminders() {
+        if (remindersEnabled) {
+            remindersEnabled = false
+            repo.setRemindersEnabled(false)
+            ReminderScheduler.setRemindersEnabled(ctx, false)
+            Toast.makeText(ctx, "Daily reminders turned OFF", Toast.LENGTH_SHORT).show()
+        } else {
+            val needsPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            if (needsPerm) {
+                onExternalAction(true)
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                remindersEnabled = true
+                repo.setRemindersEnabled(true)
+                ReminderScheduler.setRemindersEnabled(ctx, true)
+                Toast.makeText(ctx, "Daily Reminders ON (8:30 AM, 1 PM, 6:30 PM, 9:30 PM) ✓", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun exportAllTodayHd() {
+        if (exportingBatch || batch.isEmpty()) return
+        exportingBatch = true
+        Toast.makeText(ctx, "Exporting ${batch.size} HD posts to Gallery...", Toast.LENGTH_SHORT).show()
+        val snapBatch = batch.toList()
+        val snapAcc = active
+        thread {
+            var okCount = 0
+            val captionsSb = StringBuilder()
+            snapBatch.forEachIndexed { idx, post ->
+                val hd = CardRenderer.render(ctx, post, snapAcc, maxSize = 1080)
+                if (CardRenderer.saveToGallery(ctx, hd, "prernareels_${idx + 1}_${System.currentTimeMillis()}")) {
+                    okCount++
+                }
+                captionsSb.append("=== POST ${idx + 1} (${post.slotLabel.ifBlank { post.slotTime }}) ===\n")
+                captionsSb.append(post.caption.trim()).append("\n\n").append(post.hashtags.trim()).append("\n\n")
+            }
+            (ctx as? FragmentActivity)?.runOnUiThread {
+                exportingBatch = false
+                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("batch_captions", captionsSb.toString().trim()))
+                Toast.makeText(
+                    ctx,
+                    "Saved $okCount/${snapBatch.size} HD PNGs + copied all captions ✓",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    fun syncLiveIgStats() {
+        if (statsSyncing) return
+        statsSyncing = true
+        val acc = active
+        thread {
+            val res = if (acc.apiConnected && acc.igUserId.isNotBlank() && acc.igToken.isNotBlank()) {
+                IgStatsService.fetchViaMetaGraphApi(acc.igUserId, acc.igToken)
+            } else {
+                IgStatsService.fetchPublicStatsBestEffort(acc.handle)
+            }
+            (ctx as? FragmentActivity)?.runOnUiThread {
+                statsSyncing = false
+                when (res) {
+                    is IgSyncResult.Success -> {
+                        val s = res.stats
+                        val upd = acc.copy(
+                            basePosts = s.posts ?: acc.basePosts,
+                            followers = s.followers ?: acc.followers,
+                            following = s.following ?: acc.following,
+                            displayName = s.displayName ?: acc.displayName,
+                            bio = s.bio ?: acc.bio,
+                            statsSource = s.source,
+                            statsSyncedAt = IgStatsService.nowLabel(),
+                        )
+                        updateActive(upd)
+                        Toast.makeText(ctx, "Synced real stats via ${s.source} ✓", Toast.LENGTH_SHORT).show()
+                    }
+                    is IgSyncResult.Failed -> {
+                        Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    fun shareAppWithCreators() {
+        val shareText = "Check out PrernaReels Studio — a native Android Studio Instagram Post Creator with 8 luxury paper styles, multi-page niche automation, bundled Hindi/English fonts & Biometric Lock!\n\nDownload: $LIVE_BASE_URL"
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        onExternalAction(true)
+        ctx.startActivity(Intent.createChooser(intent, "Share PrernaReels Studio"))
+    }
+
     val postedCount = batch.count { it.isPosted }
 
     ModalNavigationDrawer(
@@ -455,6 +620,7 @@ private fun PrernaReelsNativeApp(
                 streak = streak,
                 archiveCount = library.size,
                 lockConfig = lockConfig,
+                remindersEnabled = remindersEnabled,
                 currentTab = tab,
                 onNavigate = { target ->
                     tab = target
@@ -488,6 +654,22 @@ private fun PrernaReelsNativeApp(
                 onOpenSetup = {
                     scope.launch { drawerState.close() }
                     showSetupWizard = true
+                },
+                onToggleReminders = {
+                    scope.launch { drawerState.close() }
+                    toggleDailyReminders()
+                },
+                onExportBatch = {
+                    scope.launch { drawerState.close() }
+                    exportAllTodayHd()
+                },
+                onOpenBackup = {
+                    scope.launch { drawerState.close() }
+                    showBackupDialog = true
+                },
+                onOpenTrust = {
+                    scope.launch { drawerState.close() }
+                    showTrustDialog = true
                 },
                 onLockNow = {
                     scope.launch { drawerState.close() }
@@ -821,7 +1003,7 @@ private fun PrernaReelsNativeApp(
                                     Modifier
                                         .fillMaxSize()
                                         .verticalScroll(rememberScrollState())
-                                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp),
+                                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 124.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     Button(
@@ -903,33 +1085,148 @@ private fun PrernaReelsNativeApp(
                                 }
                             }
 
-                            2 -> { // IG GRID PREVIEW
+                            2 -> { // IG GRID PREVIEW + REAL INSTAGRAM STATS SYNC
                                 val combined = (batch + library.filter { l -> batch.none { it.id == l.id } }).take(9)
+                                val displayPosts = if (active.statsSource.isNotBlank()) active.basePosts else active.basePosts + library.count { it.isPosted }
                                 Column(
                                     Modifier
                                         .fillMaxSize()
                                         .verticalScroll(rememberScrollState())
-                                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp),
+                                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 124.dp),
                                 ) {
                                     GlassCard(strong = true, radius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(16.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 GlassAvatar(active, size = 72.dp)
-                                                Spacer(Modifier.width(18.dp))
-                                                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceAround) {
-                                                    IgStat("${active.basePosts + library.count { it.isPosted }}", "posts")
-                                                    IgStat("${active.followers}", "followers")
-                                                    IgStat("${active.following}", "following")
+                                                Spacer(Modifier.width(16.dp))
+                                                Row(
+                                                    Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .clickable { showEditStatsDialog = true }
+                                                        .padding(vertical = 6.dp),
+                                                    horizontalArrangement = Arrangement.SpaceAround,
+                                                ) {
+                                                    IgStat(IgStatsService.formatCompact(displayPosts), "posts")
+                                                    IgStat(IgStatsService.formatCompact(active.followers), "followers")
+                                                    IgStat(IgStatsService.formatCompact(active.following), "following")
                                                 }
                                             }
                                             Spacer(Modifier.height(10.dp))
-                                            Text(active.displayName, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-                                            Text(active.handle, color = GlassPalette.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                            Spacer(Modifier.height(4.dp))
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(active.displayName, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                                                    Text(active.handle, color = GlassPalette.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                                Text(
+                                                    when {
+                                                        active.apiConnected -> "Live · Meta API ✓"
+                                                        active.statsSource == "Public Sync" -> "Public Sync"
+                                                        active.statsSource == "Manual" -> "Manual"
+                                                        else -> "Tap to Edit"
+                                                    },
+                                                    color = if (active.apiConnected) GlassPalette.Emerald else GlassPalette.Gold,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(99.dp))
+                                                        .background(if (active.apiConnected) Color(0x2834C78A) else Color(0x26FFD60A))
+                                                        .border(0.75.dp, if (active.apiConnected) Color(0x6634C78A) else Color(0x55FFD60A), RoundedCornerShape(99.dp))
+                                                        .clickable { showMetaApiDialog = true }
+                                                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                            Spacer(Modifier.height(5.dp))
                                             Text(active.bio, color = Color(0xFFD6CFC6), fontSize = 12.5.sp, lineHeight = 18.sp)
+                                            if (active.statsSyncedAt.isNotBlank()) {
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    "Stats updated: ${active.statsSyncedAt} (${active.statsSource})",
+                                                    color = GlassPalette.TextMuted,
+                                                    fontSize = 10.5.sp,
+                                                )
+                                            }
+                                            Spacer(Modifier.height(12.dp))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Button(
+                                                    enabled = !statsSyncing,
+                                                    onClick = { syncLiveIgStats() },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF0A0710)),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.weight(1f).height(36.dp),
+                                                ) {
+                                                    if (statsSyncing) {
+                                                        CircularProgressIndicator(color = Color(0xFF0A0710), strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                                                    } else {
+                                                        Icon(Icons.Default.Refresh, null, modifier = Modifier.size(15.dp))
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("Sync Stats", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+                                                    }
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { showEditStatsDialog = true },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.weight(0.95f).height(36.dp),
+                                                ) {
+                                                    Icon(Icons.Outlined.Edit, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Edit Stats", fontSize = 11.5.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        val url = active.pageUrl.ifBlank {
+                                                            "https://www.instagram.com/${active.handle.removePrefix("@")}/"
+                                                        }
+                                                        onExternalAction(true)
+                                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.height(36.dp),
+                                                ) {
+                                                    Icon(Icons.Default.OpenInNew, "Open Instagram", tint = GlassPalette.Gold, modifier = Modifier.size(15.dp))
+                                                }
+                                            }
+                                            if (!active.apiConnected) {
+                                                Spacer(Modifier.height(6.dp))
+                                                TextButton(
+                                                    onClick = {
+                                                        metaApiError = ""
+                                                        showMetaApiDialog = true
+                                                    },
+                                                    contentPadding = PaddingValues(0.dp),
+                                                    modifier = Modifier.align(Alignment.CenterHorizontally).height(28.dp),
+                                                ) {
+                                                    Icon(Icons.Default.Verified, null, tint = GlassPalette.Emerald, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(5.dp))
+                                                    Text(
+                                                        "Connect Official Meta Graph API for Real Auto-Sync",
+                                                        color = GlassPalette.Emerald,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                     Spacer(Modifier.height(14.dp))
+                                    Text(
+                                        "UPCOMING FEED PREVIEW · ${combined.size} DRAFTS",
+                                        color = GlassPalette.TextMuted,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.4.sp,
+                                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                                    )
                                     val chunked = combined.chunked(3)
                                     chunked.forEach { rowItems ->
                                         Row(
@@ -937,7 +1234,7 @@ private fun PrernaReelsNativeApp(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             rowItems.forEach { p ->
-                                                val bm = remember(p, active.customLogoPath) {
+                                                val bm = remember(p, active.customLogoPath, active.displayName, active.avatarColor) {
                                                     CardRenderer.render(ctx, p.copy(formatId = "1:1"), active, maxSize = 320)
                                                 }
                                                 Image(
@@ -1340,11 +1637,16 @@ private fun PrernaReelsNativeApp(
                         val handle = detected.handle
                         val url = detected.pageUrl
                         thread {
-                            val hint = NicheEngine.fetchPublicProfileHint(handle)
-                            val finalName = if (!nameEdited && !hint?.displayName.isNullOrBlank()) {
-                                hint!!.displayName!!
-                            } else fallbackName
-                            val finalBio = if (!hint?.bio.isNullOrBlank()) hint!!.bio!! else spec.defaultBio
+                            val pubRes = IgStatsService.fetchPublicStatsBestEffort(handle)
+                            val pubStats = (pubRes as? IgSyncResult.Success)?.stats
+                            val hint = if (pubStats == null) NicheEngine.fetchPublicProfileHint(handle) else null
+                            val finalName = when {
+                                nameEdited -> fallbackName
+                                !pubStats?.displayName.isNullOrBlank() -> pubStats!!.displayName!!
+                                !hint?.displayName.isNullOrBlank() -> hint!!.displayName!!
+                                else -> fallbackName
+                            }
+                            val finalBio = pubStats?.bio ?: hint?.bio ?: spec.defaultBio
                             val today = StudioRepository.todayIST()
                             val acc = IgAccount(
                                 id = "acc-${System.currentTimeMillis()}",
@@ -1352,9 +1654,9 @@ private fun PrernaReelsNativeApp(
                                 handle = handle,
                                 bio = finalBio,
                                 avatarColor = spec.accentColor,
-                                followers = 0,
-                                following = 0,
-                                basePosts = 0,
+                                followers = pubStats?.followers ?: 0,
+                                following = pubStats?.following ?: 0,
+                                basePosts = pubStats?.posts ?: 0,
                                 lockDesign = true,
                                 lockedTemplateId = spec.defaultTemplateId,
                                 defaultLogoPos = LogoPosition.TOP_RIGHT,
@@ -1363,6 +1665,8 @@ private fun PrernaReelsNativeApp(
                                 niche = spec.id,
                                 language = spec.language,
                                 pageUrl = url,
+                                statsSource = if (pubStats != null) pubStats.source else "",
+                                statsSyncedAt = if (pubStats != null) IgStatsService.nowLabel() else "",
                             )
                             val freshBatch = repo.buildDailyBatch(acc, acc.dailyCount)
                             repo.savePosts(acc.id, "batch", freshBatch)
@@ -1685,6 +1989,100 @@ private fun PrernaReelsNativeApp(
                     }
                 }
             },
+        )
+    }
+
+    if (showEditStatsDialog) {
+        EditStatsDialog(
+            account = active,
+            onDismiss = { showEditStatsDialog = false },
+            onSave = { posts, followers, following, bio ->
+                updateActive(
+                    active.copy(
+                        basePosts = posts,
+                        followers = followers,
+                        following = following,
+                        bio = bio,
+                        statsSource = "Manual",
+                        statsSyncedAt = IgStatsService.nowLabel(),
+                    )
+                )
+                showEditStatsDialog = false
+                Toast.makeText(ctx, "Profile stats updated ✓", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    if (showMetaApiDialog) {
+        MetaApiDialog(
+            account = active,
+            syncing = statsSyncing,
+            errorMsg = metaApiError,
+            onDismiss = { showMetaApiDialog = false },
+            onDisconnect = {
+                updateActive(active.copy(igUserId = "", igToken = "", apiConnected = false))
+                metaApiError = ""
+                showMetaApiDialog = false
+                Toast.makeText(ctx, "Meta API disconnected", Toast.LENGTH_SHORT).show()
+            },
+            onConnectAndSync = { igId, token ->
+                statsSyncing = true
+                metaApiError = ""
+                thread {
+                    val res = IgStatsService.fetchViaMetaGraphApi(igId, token)
+                    (ctx as? FragmentActivity)?.runOnUiThread {
+                        statsSyncing = false
+                        when (res) {
+                            is IgSyncResult.Success -> {
+                                val s = res.stats
+                                updateActive(
+                                    active.copy(
+                                        igUserId = igId,
+                                        igToken = token,
+                                        apiConnected = true,
+                                        basePosts = s.posts ?: active.basePosts,
+                                        followers = s.followers ?: active.followers,
+                                        following = s.following ?: active.following,
+                                        displayName = s.displayName ?: active.displayName,
+                                        bio = s.bio ?: active.bio,
+                                        statsSource = "Meta API",
+                                        statsSyncedAt = IgStatsService.nowLabel(),
+                                    )
+                                )
+                                showMetaApiDialog = false
+                                Toast.makeText(ctx, "Connected! Live Instagram stats synced ✓", Toast.LENGTH_LONG).show()
+                            }
+                            is IgSyncResult.Failed -> {
+                                metaApiError = res.message
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    if (showBackupDialog) {
+        BackupRestoreDialog(
+            accountCount = accounts.size,
+            archiveCount = library.size,
+            onDismiss = { showBackupDialog = false },
+            onExport = {
+                onExternalAction(true)
+                backupExportLauncher.launch("prernareels_backup_${StudioRepository.todayIST()}.json")
+            },
+            onRestore = {
+                onExternalAction(true)
+                backupRestoreLauncher.launch(arrayOf("application/json", "*/*"))
+            },
+        )
+    }
+
+    if (showTrustDialog) {
+        TrustAndShareDialog(
+            onDismiss = { showTrustDialog = false },
+            onCheckUpdates = { syncQuotesAndUpdates() },
+            onOpenShareApp = { shareAppWithCreators() },
         )
     }
 }

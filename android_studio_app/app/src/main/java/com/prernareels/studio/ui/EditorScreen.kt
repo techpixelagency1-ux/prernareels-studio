@@ -505,13 +505,22 @@ fun EditorScreen(
 
                         3 -> { // TEXT
                             Text("FONT STYLE", fontWeight = FontWeight.Bold, fontSize = 10.5.sp, letterSpacing = 1.4.sp, color = GlassPalette.TextMuted)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("serif" to "Serif", "serif_bold" to "Bold", "italic" to "Italic", "sans" to "Modern").forEach { (id, label) ->
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                listOf(
+                                    "tiro" to "Tiro Hindi",
+                                    "kalam" to "Kalam",
+                                    "poppins" to "Poppins",
+                                    "serif_bold" to "Serif Bold",
+                                    "italic" to "Italic",
+                                ).forEach { (id, label) ->
                                     FilterChip(
                                         selected = draft.fontId == id,
                                         onClick = { update(draft.copy(fontId = id)) },
                                         colors = glassChipColors(),
-                                        label = { Text(label, fontSize = 12.sp) },
+                                        label = { Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                                     )
                                 }
                             }
@@ -616,6 +625,28 @@ fun EditorScreen(
                                     TextButton(onClick = { copyCaption() }) {
                                         Text("Copy All", color = GlassPalette.Emerald, fontSize = 12.sp)
                                     }
+                                }
+                            }
+                            val isEng = currentAccount.language.equals("english", ignoreCase = true) ||
+                                currentAccount.niche in setOf("fitness", "business", "motivation_en", "quotes_en")
+                            val hooks = if (isEng) kViralHooksEnglish else kViralHooksHindi
+                            Text("1-TAP VIRAL HOOKS", fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.2.sp, color = GlassPalette.TextMuted)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                hooks.forEach { hk ->
+                                    FilterChip(
+                                        selected = draft.caption.startsWith(hk),
+                                        onClick = {
+                                            if (!draft.caption.startsWith(hk)) {
+                                                update(draft.copy(caption = "$hk\n\n${draft.caption.trim()}".trim()))
+                                                Toast.makeText(ctx, "Viral hook added ✓", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        colors = glassChipColors(),
+                                        label = { Text(hk.take(26) + if (hk.length > 26) "…" else "", fontSize = 11.sp) },
+                                    )
                                 }
                             }
                             OutlinedTextField(

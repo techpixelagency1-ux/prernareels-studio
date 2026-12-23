@@ -16,7 +16,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.random.Random
 
-const val APP_VERSION = "5.7.0"
+const val APP_VERSION = "5.8.0"
 const val LIVE_BASE_URL = "https://prernareels-studio.vercel.app"
 const val GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com/techpixelagency1-ux/prernareels-studio/main/public"
 
@@ -170,6 +170,20 @@ val kDailySlots = listOf(
     DailySlot("09:30 PM", "Night", "dil"),
 )
 
+val kViralHooksHindi = listOf(
+    "थोड़ा रुककर इसे दोबारा पढ़ना ✍️",
+    "सच्ची बात है — बुरा लगे तो माफ़ करना।",
+    "जो समझ गए, बस वही खामोश रहेंगे।",
+    "सेव कर लो, जब हिम्मत कम लगे तब पढ़ना 📌",
+)
+
+val kViralHooksEnglish = listOf(
+    "Read this twice before scrolling 👇",
+    "Unpopular truth nobody tells you:",
+    "Save this for the days you feel tired 📌",
+    "Reminder for your future self:",
+)
+
 data class QuoteItem(
     val id: String,
     val category: String,
@@ -281,18 +295,23 @@ data class IgAccount(
     val niche: String = "shayari",
     val language: String = "hindi",
     val pageUrl: String = "",
+    val statsSource: String = "",
+    val statsSyncedAt: String = "",
 ) {
     val isPrimaryPrerna get() = handle.replace("@", "").lowercase(Locale.ROOT).contains("prernareels")
 
-    fun toJson(): JSONObject = JSONObject().apply {
+    fun toJson(includeToken: Boolean = true): JSONObject = JSONObject().apply {
         put("id", id); put("displayName", displayName); put("handle", handle)
         put("bio", bio); put("avatarColor", avatarColor); put("followers", followers)
         put("following", following); put("basePosts", basePosts)
         put("lockDesign", lockDesign); put("lockedTemplateId", lockedTemplateId)
         put("defaultLogoPos", defaultLogoPos.name); put("customLogoPath", customLogoPath)
         put("dailyCount", dailyCount); put("lastAutoDate", lastAutoDate)
-        put("igUserId", igUserId); put("igToken", igToken); put("apiConnected", apiConnected)
+        put("igUserId", igUserId)
+        put("igToken", if (includeToken) igToken else "")
+        put("apiConnected", apiConnected && includeToken)
         put("niche", niche); put("language", language); put("pageUrl", pageUrl)
+        put("statsSource", statsSource); put("statsSyncedAt", statsSyncedAt)
     }
 
     companion object {
@@ -317,6 +336,8 @@ data class IgAccount(
             niche = j.optString("niche", "shayari"),
             language = j.optString("language", "hindi"),
             pageUrl = j.optString("pageUrl", ""),
+            statsSource = j.optString("statsSource", ""),
+            statsSyncedAt = j.optString("statsSyncedAt", ""),
         )
     }
 }
@@ -390,7 +411,7 @@ class StudioRepository(private val ctx: Context) {
         if (conn.responseCode == 200) {
             val j = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val latest = j.optString("version", APP_VERSION)
-            val url = j.optString("apkUrl", "$LIVE_BASE_URL/PrernaReels-Studio-v5.7-AndroidStudio.apk")
+            val url = j.optString("apkUrl", "$LIVE_BASE_URL/PrernaReels-Studio-v5.8-AndroidStudio.apk")
             if (compareSemver(latest, APP_VERSION) > 0) Pair(latest, url) else null
         } else null
     }.getOrNull()
@@ -490,6 +511,64 @@ class StudioRepository(private val ctx: Context) {
     fun isOnboardingDone(): Boolean = prefs.getBoolean("onboarding_done_v51", false)
 
     fun setOnboardingDone(done: Boolean) = prefs.edit().putBoolean("onboarding_done_v51", done).apply()
+
+    fun isRemindersEnabled(): Boolean = prefs.getBoolean("reminders_enabled", false)
+
+    fun setRemindersEnabled(enabled: Boolean) = prefs.edit().putBoolean("reminders_enabled", enabled).apply()
+
+    fun exportBackupJson(): String {
+        val accs = loadAccounts()
+        val root = JSONObject()
+        root.put("app", "PrernaReels Studio")
+        root.put("version", APP_VERSION)
+        root.put("exportedAt", todayIST())
+        root.put("remindersEnabled", isRemindersEnabled())
+        val accArr = JSONArray()
+        val postsMap = JSONObject()
+        accs.forEach { a ->
+            // Exclude raw Meta access tokens from exported backups for safety!
+            accArr.put(a.toJson(includeToken = false))
+            val obj = JSONObject()
+            val bArr = JSONArray(); loadPosts(a.id, "batch").forEach { bArr.put(it.toJson()) }
+            val lArr = JSONArray(); loadPosts(a.id, "library").forEach { lArr.put(it.toJson()) }
+            obj.put("batch", bArr)
+            obj.put("library", lArr)
+            obj.put("streak", loadStreak(a.id))
+            postsMap.put(a.id, obj)
+        }
+        root.put("accounts", accArr)
+        root.put("data", postsMap)
+        return root.toString(2)
+    }
+
+    fun importBackupJson(raw: String): Int {
+        val root = JSONObject(raw)
+        val arr = root.optJSONArray("accounts") ?: return 0
+        if (arr.length() == 0) return 0
+        val imported = (0 until arr.length()).map { IgAccount.fromJson(arr.getJSONObject(it)) }
+        saveAccounts(imported)
+        saveActiveAccountId(imported.first().id)
+        if (root.has("remindersEnabled")) setRemindersEnabled(root.optBoolean("remindersEnabled", false))
+        val dataObj = root.optJSONObject("data")
+        imported.forEach { a ->
+            val pObj = dataObj?.optJSONObject(a.id) ?: return@forEach
+            val bArr = pObj.optJSONArray("batch")
+            if (bArr != null) {
+                val list = (0 until bArr.length()).map { PostItem.fromJson(bArr.getJSONObject(it)) }
+                savePosts(a.id, "batch", list)
+            }
+            val lArr = pObj.optJSONArray("library")
+            if (lArr != null) {
+                val list = (0 until lArr.length()).map { PostItem.fromJson(lArr.getJSONObject(it)) }
+                savePosts(a.id, "library", list)
+            }
+            if (pObj.has("streak")) {
+                prefs.edit().putInt("streak_${a.id}", pObj.optInt("streak", 0)).apply()
+            }
+        }
+        setOnboardingDone(true)
+        return imported.size
+    }
 
     fun saveLock(c: LockConfig) {
         prefs.edit()
