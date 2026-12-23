@@ -359,17 +359,13 @@ object NicheEngine {
         }
         val html = conn.inputStream.bufferedReader().use { it.readText().take(40_000) }
         conn.disconnect()
-        val ogTitle = Regex("""property=["']og:title["']\s+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        val rawTitle = Regex("""property=["']og:title["']\s+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.getOrNull(1)
-            ?.substringBefore("(@")
-            ?.substringBefore(" • Instagram")
-            ?.trim()
-        val ogDesc = Regex("""property=["']og:description["']\s+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        val rawDesc = Regex("""property=["']og:description["']\s+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.getOrNull(1)
-            ?.substringAfter(": \"")
-            ?.substringBeforeLast("\"")
-            ?.trim()
+        val ogTitle = IgStatsService.cleanOgTitle(rawTitle)
+        val ogDesc = IgStatsService.cleanOgBio(rawDesc)
         if (ogTitle.isNullOrBlank() && ogDesc.isNullOrBlank()) null
-        else PublicProfileHint(displayName = ogTitle?.takeIf { it.isNotBlank() }, bio = ogDesc?.takeIf { it.isNotBlank() })
+        else PublicProfileHint(displayName = ogTitle, bio = ogDesc)
     }.getOrNull()
 }

@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -190,22 +191,31 @@ private fun PrernaReelsNativeApp(
         // Auto-upgrade any previously added non-Prerna page stuck with hardcoded Hindi bio/niche
         var migrated = false
         val fixed = loaded.map { acc ->
-            if (!acc.isPrimaryPrerna && acc.niche == "shayari" && acc.bio.trim() == "सच्चे हिंदी अल्फ़ाज़ ✍️") {
-                val det = NicheEngine.detectFromHandle(acc.handle)
+            var cur = acc
+            // Decode any saved HTML entities (e.g. &#x92a;&#x94d;... -> प्रेरणा रील्स)
+            if (cur.displayName.contains("&#") || cur.displayName.contains("(@") || cur.bio.contains("&#")) {
+                val cleanedName = IgStatsService.cleanOgTitle(cur.displayName) ?: cur.displayName
+                val cleanedBio = IgStatsService.decodeHtmlEntities(cur.bio)
+                cur = cur.copy(displayName = cleanedName, bio = cleanedBio)
+                migrated = true
+            }
+            if (!cur.isPrimaryPrerna && cur.niche == "shayari" && cur.bio.trim() == "सच्चे हिंदी अल्फ़ाज़ ✍️") {
+                val det = NicheEngine.detectFromHandle(cur.handle)
                 if (det.niche.id != "shayari") {
                     migrated = true
-                    acc.copy(
-                        displayName = if (acc.displayName.equals(acc.handle.removePrefix("@"), ignoreCase = true)) det.displayName else acc.displayName,
+                    cur = cur.copy(
+                        displayName = if (cur.displayName.equals(cur.handle.removePrefix("@"), ignoreCase = true)) det.displayName else cur.displayName,
                         bio = det.niche.defaultBio,
                         niche = det.niche.id,
                         language = det.niche.language,
-                        pageUrl = acc.pageUrl.ifBlank { det.pageUrl },
+                        pageUrl = cur.pageUrl.ifBlank { det.pageUrl },
                         lockedTemplateId = det.niche.defaultTemplateId,
                         avatarColor = det.niche.accentColor,
                         lastAutoDate = "",
                     )
-                } else acc
-            } else acc
+                }
+            }
+            cur
         }
         if (migrated) repo.saveAccounts(fixed)
         mutableStateOf(fixed)
@@ -572,6 +582,10 @@ private fun PrernaReelsNativeApp(
             } else {
                 IgStatsService.fetchPublicStatsBestEffort(acc.handle)
             }
+            val downloadedDp = if (res is IgSyncResult.Success) {
+                val hasManualUpload = acc.customLogoPath.isNotBlank() && !File(acc.customLogoPath).name.startsWith("ig_dp_")
+                if (!hasManualUpload) IgStatsService.downloadProfilePic(ctx, res.stats.profilePicUrl, acc.handle) else null
+            } else null
             (ctx as? FragmentActivity)?.runOnUiThread {
                 statsSyncing = false
                 when (res) {
@@ -583,11 +597,13 @@ private fun PrernaReelsNativeApp(
                             following = s.following ?: acc.following,
                             displayName = s.displayName ?: acc.displayName,
                             bio = s.bio ?: acc.bio,
+                            customLogoPath = downloadedDp ?: acc.customLogoPath,
                             statsSource = s.source,
                             statsSyncedAt = IgStatsService.nowLabel(),
                         )
                         updateActive(upd)
-                        Toast.makeText(ctx, "Synced real stats via ${s.source} ✓", Toast.LENGTH_SHORT).show()
+                        val dpNote = if (downloadedDp != null) " + DP" else ""
+                        Toast.makeText(ctx, "Synced real stats$dpNote via ${s.source} ✓", Toast.LENGTH_SHORT).show()
                     }
                     is IgSyncResult.Failed -> {
                         Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show()
@@ -1193,7 +1209,7 @@ private fun PrernaReelsNativeApp(
                                                     shape = RoundedCornerShape(12.dp),
                                                     modifier = Modifier.height(36.dp),
                                                 ) {
-                                                    Icon(Icons.Default.OpenInNew, "Open Instagram", tint = GlassPalette.Gold, modifier = Modifier.size(15.dp))
+                                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, "Open Instagram", tint = GlassPalette.Gold, modifier = Modifier.size(15.dp))
                                                 }
                                             }
                                             if (!active.apiConnected) {
@@ -1640,6 +1656,7 @@ private fun PrernaReelsNativeApp(
                             val pubRes = IgStatsService.fetchPublicStatsBestEffort(handle)
                             val pubStats = (pubRes as? IgSyncResult.Success)?.stats
                             val hint = if (pubStats == null) NicheEngine.fetchPublicProfileHint(handle) else null
+                            val downloadedDp = IgStatsService.downloadProfilePic(ctx, pubStats?.profilePicUrl, handle)
                             val finalName = when {
                                 nameEdited -> fallbackName
                                 !pubStats?.displayName.isNullOrBlank() -> pubStats!!.displayName!!
@@ -1660,6 +1677,7 @@ private fun PrernaReelsNativeApp(
                                 lockDesign = true,
                                 lockedTemplateId = spec.defaultTemplateId,
                                 defaultLogoPos = LogoPosition.TOP_RIGHT,
+                                customLogoPath = downloadedDp.orEmpty(),
                                 dailyCount = 4,
                                 lastAutoDate = today,
                                 niche = spec.id,

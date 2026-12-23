@@ -1,6 +1,9 @@
 package com.prernareels.studio.data
 
+import android.content.Context
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -14,6 +17,7 @@ data class IgProfileStats(
     val posts: Int?,
     val displayName: String?,
     val bio: String?,
+    val profilePicUrl: String?,
     val source: String, // "Meta API" | "Public Sync"
 )
 
@@ -25,8 +29,94 @@ sealed class IgSyncResult {
 object IgStatsService {
 
     /**
+     * Decodes ALL HTML entities including hex (&#x92a;), decimal (&#064;), and common named entities.
+     */
+    fun decodeHtmlEntities(input: String): String {
+        var s = input
+        // Hex numeric entities e.g. &#x92a; -> प
+        s = Regex("""&#x([0-9a-fA-F]+);""").replace(s) { m ->
+            val cp = m.groupValues[1].toIntOrNull(16)
+            if (cp != null && cp in 1..0x10FFFF) String(Character.toChars(cp)) else m.value
+        }
+        // Decimal numeric entities e.g. &#064; -> @
+        s = Regex("""&#([0-9]+);""").replace(s) { m ->
+            val cp = m.groupValues[1].toIntOrNull(10)
+            if (cp != null && cp in 1..0x10FFFF) String(Character.toChars(cp)) else m.value
+        }
+        // Named entities (decode &amp; last to avoid double-unescaping issues)
+        s = s.replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+        return s.trim()
+    }
+
+    fun cleanOgTitle(rawTitle: String?): String? {
+        if (rawTitle.isNullOrBlank()) return null
+        val decoded = decodeHtmlEntities(rawTitle)
+        val cleaned = decoded
+            .substringBefore("(@")
+            .substringBefore(" • Instagram")
+            .substringBefore(" | Instagram")
+            .substringBefore(" on Instagram")
+            .trim()
+        return cleaned.takeIf { it.isNotBlank() }
+    }
+
+    fun cleanOgBio(rawDesc: String?): String? {
+        if (rawDesc.isNullOrBlank()) return null
+        val decoded = decodeHtmlEntities(rawDesc)
+        val bioPart = if (decoded.contains(": \"")) {
+            decoded.substringAfter(": \"").substringBeforeLast("\"").trim()
+        } else null
+        return bioPart?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Downloads a remote Instagram profile picture into filesDir/logos/ig_dp_{handle}.jpg.
+     * Uses a stable filename prefix "ig_dp_" so user-uploaded logos (img_*.jpg) are never overwritten.
+     */
+    fun downloadProfilePic(ctx: Context, imageUrl: String?, handle: String): String? {
+        if (imageUrl.isNullOrBlank()) return null
+        val cleanUrl = decodeHtmlEntities(imageUrl)
+        if (!cleanUrl.startsWith("http")) return null
+        return runCatching {
+            val safeHandle = handle.replace(Regex("[^a-zA-Z0-9_]"), "").lowercase(Locale.ROOT).ifBlank { "page" }
+            val dir = File(ctx.filesDir, "logos").apply { mkdirs() }
+            val out = File(dir, "ig_dp_${safeHandle}_${System.currentTimeMillis()}.jpg")
+            val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 8000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+            }
+            if (conn.responseCode !in 200..299) {
+                conn.disconnect()
+                return null
+            }
+            conn.inputStream.use { input ->
+                FileOutputStream(out).use { output -> input.copyTo(output) }
+            }
+            conn.disconnect()
+            if (out.exists() && out.length() > 1_000L) {
+                // Clean older ig_dp_ copies for this same handle
+                dir.listFiles()?.forEach { old ->
+                    if (old.name.startsWith("ig_dp_${safeHandle}_") && old.absolutePath != out.absolutePath) {
+                        runCatching { old.delete() }
+                    }
+                }
+                out.absolutePath
+            } else {
+                out.delete()
+                null
+            }
+        }.getOrNull()
+    }
+
+    /**
      * Official Meta Graph API sync for Instagram Business / Creator accounts.
-     * Pulls exact live followers_count, follows_count, media_count, name & biography.
      */
     fun fetchViaMetaGraphApi(igUserId: String, accessToken: String): IgSyncResult {
         val uid = igUserId.trim()
@@ -36,7 +126,7 @@ object IgStatsService {
         }
         return runCatching {
             val encodedTok = URLEncoder.encode(tok, "UTF-8")
-            val url = "https://graph.facebook.com/v21.0/$uid?fields=username,name,biography,followers_count,follows_count,media_count&access_token=$encodedTok"
+            val url = "https://graph.facebook.com/v21.0/$uid?fields=username,name,biography,followers_count,follows_count,media_count,profile_picture_url&access_token=$encodedTok"
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
@@ -56,6 +146,7 @@ object IgStatsService {
             val posts = if (j.has("media_count")) j.optInt("media_count") else null
             val name = j.optString("name").takeIf { it.isNotBlank() }
             val bio = j.optString("biography").takeIf { it.isNotBlank() }
+            val dpUrl = j.optString("profile_picture_url").takeIf { it.isNotBlank() }
             if (followers == null && following == null && posts == null) {
                 IgSyncResult.Failed("Account returned empty metrics. Check token permissions.")
             } else {
@@ -66,6 +157,7 @@ object IgStatsService {
                         posts = posts,
                         displayName = name,
                         bio = bio,
+                        profilePicUrl = dpUrl,
                         source = "Meta API",
                     )
                 )
@@ -76,8 +168,7 @@ object IgStatsService {
     }
 
     /**
-     * Best-effort public OpenGraph lookup (parses og:description like "12.4K Followers, 345 Following, 89 Posts").
-     * Gracefully fails with an honest message when Instagram blocks automated requests.
+     * Best-effort public OpenGraph lookup (parses og:title, og:description, og:image & decodes ALL HTML entities).
      */
     fun fetchPublicStatsBestEffort(handle: String): IgSyncResult {
         val clean = handle.removePrefix("@").trim()
@@ -96,24 +187,20 @@ object IgStatsService {
                     "Instagram blocked public sync (HTTP $code). Use Meta API or tap Edit Stats."
                 )
             }
-            val html = conn.inputStream.bufferedReader().use { it.readText().take(80_000) }
+            val html = conn.inputStream.bufferedReader().use { it.readText().take(90_000) }
             conn.disconnect()
 
-            val ogTitle = extractMeta(html, "og:title")
-                ?.substringBefore("(@")
-                ?.substringBefore(" • Instagram")
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
-
-            val ogDesc = extractMeta(html, "og:description")
+            val ogTitle = cleanOgTitle(extractMeta(html, "og:title"))
+            val ogImage = extractMeta(html, "og:image")?.let { decodeHtmlEntities(it) }?.takeIf { it.startsWith("http") }
+            val rawDesc = extractMeta(html, "og:description")
                 ?: extractMeta(html, "description")
                 ?: return@runCatching IgSyncResult.Failed(
                     "Instagram returned login wall. Connect Meta API or tap Edit Stats."
                 )
-
-            val followers = parseMetric(ogDesc, "Followers")
-            val following = parseMetric(ogDesc, "Following")
-            val posts = parseMetric(ogDesc, "Posts")
+            val decodedDesc = decodeHtmlEntities(rawDesc)
+            val followers = parseMetric(decodedDesc, "Followers")
+            val following = parseMetric(decodedDesc, "Following")
+            val posts = parseMetric(decodedDesc, "Posts")
 
             if (followers == null && following == null && posts == null) {
                 return@runCatching IgSyncResult.Failed(
@@ -121,9 +208,7 @@ object IgStatsService {
                 )
             }
 
-            val bioPart = if (ogDesc.contains(": \"")) {
-                ogDesc.substringAfter(": \"").substringBeforeLast("\"").trim().takeIf { it.isNotBlank() }
-            } else null
+            val bioPart = cleanOgBio(decodedDesc)
 
             IgSyncResult.Success(
                 IgProfileStats(
@@ -132,6 +217,7 @@ object IgStatsService {
                     posts = posts,
                     displayName = ogTitle,
                     bio = bioPart,
+                    profilePicUrl = ogImage,
                     source = "Public Sync",
                 )
             )
@@ -143,8 +229,7 @@ object IgStatsService {
     private fun extractMeta(html: String, prop: String): String? {
         val p1 = Regex("""(?:property|name)=["']$prop["']\s+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
         val p2 = Regex("""content=["']([^"']+)["']\s+(?:property|name)=["']$prop["']""", RegexOption.IGNORE_CASE)
-        val raw = p1.find(html)?.groupValues?.getOrNull(1) ?: p2.find(html)?.groupValues?.getOrNull(1) ?: return null
-        return raw.replace("&amp;", "&").replace("&#x2022;", "•").replace("&quot;", "\"").replace("&#39;", "'")
+        return p1.find(html)?.groupValues?.getOrNull(1) ?: p2.find(html)?.groupValues?.getOrNull(1)
     }
 
     private fun parseMetric(text: String, keyword: String): Int? {

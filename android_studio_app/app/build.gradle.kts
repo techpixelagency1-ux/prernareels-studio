@@ -12,8 +12,8 @@ android {
         applicationId = "com.prernareels.studio"
         minSdk = 24
         targetSdk = 35
-        versionCode = 14
-        versionName = "5.8"
+        versionCode = 15
+        versionName = "5.9"
 
         vectorDrawables {
             useSupportLibrary = true
