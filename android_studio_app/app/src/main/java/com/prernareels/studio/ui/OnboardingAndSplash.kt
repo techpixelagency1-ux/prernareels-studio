@@ -104,7 +104,7 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
-                                    listOf(Color(0x55F0C45F), Color(0x28D2644F), Color.Transparent)
+                                    listOf(Color(0x66FFD60A), Color(0x4A8B5CF6), Color.Transparent)
                                 )
                             )
                     )
@@ -162,7 +162,7 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
                 Spacer(Modifier.height(40.dp))
                 LinearProgressIndicator(
                     color = GlassPalette.Gold,
-                    trackColor = Color(0x22FFFFFF),
+                    trackColor = Color(0x286D28D9),
                     modifier = Modifier
                         .width(128.dp)
                         .height(3.dp)
@@ -259,7 +259,7 @@ fun OnboardingSetupScreen(
             } else {
                 niche.sampleBio
             },
-            avatarColor = if (isPrerna) 0xFFDCA236.toInt() else 0xFFA6412F.toInt(),
+            avatarColor = if (isPrerna) 0xFFFFD60A.toInt() else 0xFF7C3AED.toInt(),
             followers = if (isPrerna) (existingAccount?.followers ?: 44) else 0,
             following = if (isPrerna) (existingAccount?.following ?: 1) else 0,
             basePosts = if (isPrerna) (existingAccount?.basePosts ?: 50) else 0,
@@ -370,7 +370,7 @@ fun OnboardingSetupScreen(
                                     .size(56.dp)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(
-                                        Brush.linearGradient(listOf(Color(0x40F0C45F), Color(0x30D2644F)))
+                                        Brush.linearGradient(listOf(Color(0x4DFFCD00), Color(0x448B5CF6)))
                                     )
                                     .border(1.dp, GlassPalette.GlassBorder, RoundedCornerShape(18.dp)),
                                 contentAlignment = Alignment.Center,
@@ -578,7 +578,7 @@ fun OnboardingSetupScreen(
                                             .border(2.dp, GlassPalette.Gold, CircleShape)
                                             .padding(2.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFFDCA236)),
+                                            .background(Color(0xFFFFD60A)),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         if (previewBmp != null) {
@@ -621,7 +621,7 @@ fun OnboardingSetupScreen(
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = GlassPalette.Gold,
-                                        contentColor = Color(0xFF141110),
+                                        contentColor = Color(0xFF0A0710),
                                     ),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(1f).height(48.dp),
@@ -702,10 +702,10 @@ fun OnboardingSetupScreen(
                                         modifier = Modifier
                                             .width(102.dp)
                                             .clip(RoundedCornerShape(16.dp))
-                                            .background(if (sel) Color(0x30F0C45F) else Color(0x18FFFFFF))
+                                            .background(if (sel) Color(0x36FFD60A) else Color(0x18FFFFFF))
                                             .border(
                                                 if (sel) 2.dp else 1.dp,
-                                                if (sel) GlassPalette.Gold else Color(0x28FFFFFF),
+                                                if (sel) GlassPalette.Gold else Color(0x2E8B5CF6),
                                                 RoundedCornerShape(16.dp),
                                             )
                                             .clickable { templateId = tpl.id }
@@ -729,7 +729,7 @@ fun OnboardingSetupScreen(
                                                         .align(Alignment.TopEnd)
                                                         .padding(4.dp)
                                                         .size(20.dp)
-                                                        .background(Color(0xCC120F14), CircleShape),
+                                                        .background(Color(0xD90A0710), CircleShape),
                                                 )
                                             }
                                         }
@@ -767,11 +767,11 @@ fun OnboardingSetupScreen(
                                                     .size(48.dp)
                                                     .clip(RoundedCornerShape(14.dp))
                                                     .background(
-                                                        if (sel) GlassPalette.Gold else Color(0x1EFFFFFF)
+                                                        if (sel) GlassPalette.Gold else Color(0x284C1D95)
                                                     )
                                                     .border(
                                                         1.dp,
-                                                        if (sel) GlassPalette.Gold else Color(0x28FFFFFF),
+                                                        if (sel) GlassPalette.Gold else Color(0x2E8B5CF6),
                                                         RoundedCornerShape(14.dp),
                                                     )
                                                     .clickable { dailyCount = c },
@@ -779,7 +779,7 @@ fun OnboardingSetupScreen(
                                             ) {
                                                 Text(
                                                     "$c",
-                                                    color = if (sel) Color(0xFF141110) else Color.White,
+                                                    color = if (sel) Color(0xFF0A0710) else Color.White,
                                                     fontSize = 16.sp,
                                                     fontWeight = FontWeight.ExtraBold,
                                                 )
@@ -836,7 +836,7 @@ fun OnboardingSetupScreen(
                 },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = GlassPalette.Gold,
-                    contentColor = Color(0xFF141110),
+                    contentColor = Color(0xFF0A0710),
                 ),
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
@@ -873,17 +873,17 @@ fun glassTextFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedLabelColor = GlassPalette.Gold,
     unfocusedLabelColor = GlassPalette.TextMuted,
     cursorColor = GlassPalette.Gold,
-    focusedContainerColor = Color(0x22FFFFFF),
-    unfocusedContainerColor = Color(0x14FFFFFF),
+    focusedContainerColor = Color(0x286D28D9),
+    unfocusedContainerColor = Color(0x2A0B0714),
     focusedPlaceholderColor = Color(0x66FFFFFF),
     unfocusedPlaceholderColor = Color(0x55FFFFFF),
 )
 
 @Composable
 fun glassChipColors() = FilterChipDefaults.filterChipColors(
-    containerColor = Color(0x1AFFFFFF),
+    containerColor = Color(0x243B1B6E),
     labelColor = Color(0xFFDCD5CC),
-    selectedContainerColor = Color(0x3DF0C45F),
+    selectedContainerColor = Color(0x40FFD60A),
     selectedLabelColor = GlassPalette.Gold,
     iconColor = GlassPalette.TextMuted,
     selectedLeadingIconColor = GlassPalette.Gold,

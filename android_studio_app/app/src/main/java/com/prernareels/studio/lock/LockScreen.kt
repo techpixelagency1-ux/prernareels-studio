@@ -79,7 +79,7 @@ fun NativeBiometricLockScreen(
 ) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    val gold = Color(0xFFF0C45F)
+    val gold = Color(0xFFFFD60A)
 
     LaunchedEffect(Unit) {
         if (lockConfig.biometric) {
@@ -100,7 +100,7 @@ fun NativeBiometricLockScreen(
             modifier = Modifier
                 .size(92.dp)
                 .background(
-                    Brush.linearGradient(listOf(Color(0xFFF0CA72), Color(0xFF9E4738))),
+                    Brush.linearGradient(listOf(Color(0xFFFFD60A), Color(0xFF7C3AED))),
                     CircleShape
                 )
                 .padding(4.dp)

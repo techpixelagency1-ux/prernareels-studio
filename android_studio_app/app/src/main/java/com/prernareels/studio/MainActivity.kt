@@ -81,14 +81,14 @@ class MainActivity : FragmentActivity() {
             MaterialTheme(
                 colorScheme = darkColorScheme(
                     primary = GlassPalette.Gold,
-                    onPrimary = Color(0xFF141110),
+                    onPrimary = Color(0xFF0A0710),
                     secondary = GlassPalette.Rose,
                     onSecondary = Color.White,
                     background = GlassPalette.BgDeep,
                     onBackground = GlassPalette.TextPrimary,
-                    surface = Color(0xFF1B1620),
+                    surface = Color(0xFF120B1F),
                     onSurface = GlassPalette.TextPrimary,
-                    surfaceVariant = Color(0xFF241E2B),
+                    surfaceVariant = Color(0xFF1C1130),
                     onSurfaceVariant = GlassPalette.TextMuted,
                 )
             ) {
@@ -444,7 +444,7 @@ private fun PrernaReelsNativeApp(
                             .clip(RoundedCornerShape(22.dp))
                             .background(
                                 Brush.linearGradient(
-                                    listOf(Color(0x2BFFFFFF), Color(0x13FFFFFF))
+                                    listOf(Color(0x336D28D9), Color(0x440D0914))
                                 )
                             )
                             .border(1.dp, GlassPalette.GlassBorder, RoundedCornerShape(22.dp))
@@ -563,7 +563,7 @@ private fun PrernaReelsNativeApp(
                                                     ) {
                                                         Text(
                                                             "New ${active.dailyCount}",
-                                                            color = Color(0xFF141110),
+                                                            color = Color(0xFF0A0710),
                                                             fontSize = 11.5.sp,
                                                             fontWeight = FontWeight.ExtraBold,
                                                         )
@@ -572,7 +572,7 @@ private fun PrernaReelsNativeApp(
                                                         modifier = Modifier
                                                             .size(30.dp)
                                                             .clip(CircleShape)
-                                                            .background(Color(0x28FFFFFF))
+                                                            .background(Color(0x2E8B5CF6))
                                                             .border(1.dp, GlassPalette.GlassBorder, CircleShape)
                                                             .clickable { showCustomDialog = true },
                                                         contentAlignment = Alignment.Center,
@@ -664,7 +664,7 @@ private fun PrernaReelsNativeApp(
                                                                     .align(Alignment.TopStart)
                                                                     .padding(6.dp)
                                                                     .clip(RoundedCornerShape(99.dp))
-                                                                    .background(Color(0xB8141118))
+                                                                    .background(Color(0xC80D0816))
                                                                     .border(0.75.dp, Color(0x44FFFFFF), RoundedCornerShape(99.dp))
                                                                     .padding(horizontal = 7.dp, vertical = 2.dp),
                                                             )
@@ -677,7 +677,7 @@ private fun PrernaReelsNativeApp(
                                                                 modifier = Modifier
                                                                     .align(Alignment.BottomEnd)
                                                                     .padding(6.dp)
-                                                                    .background(Color(0xDD121014), CircleShape)
+                                                                    .background(Color(0xE00A0710), CircleShape)
                                                                     .size(20.dp),
                                                             )
                                                         }
@@ -767,7 +767,7 @@ private fun PrernaReelsNativeApp(
                                         },
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = GlassPalette.Gold,
-                                            contentColor = Color(0xFF141110),
+                                            contentColor = Color(0xFF0A0710),
                                         ),
                                         modifier = Modifier.fillMaxWidth().height(50.dp),
                                         shape = RoundedCornerShape(16.dp),
@@ -791,7 +791,7 @@ private fun PrernaReelsNativeApp(
                                                 checked = active.lockDesign,
                                                 onCheckedChange = { updateActive(active.copy(lockDesign = it)) },
                                                 colors = SwitchDefaults.colors(
-                                                    checkedThumbColor = Color(0xFF141110),
+                                                    checkedThumbColor = Color(0xFF0A0710),
                                                     checkedTrackColor = GlassPalette.Gold,
                                                 ),
                                             )
@@ -942,7 +942,7 @@ private fun PrernaReelsNativeApp(
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                         Button(
                                             onClick = { showAddPageDialog = true },
-                                            colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF141110)),
+                                            colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF0A0710)),
                                             shape = RoundedCornerShape(14.dp),
                                             modifier = Modifier.weight(1f),
                                         ) {
@@ -1067,7 +1067,7 @@ private fun PrernaReelsNativeApp(
     if (showArchiveSheet) {
         ModalBottomSheet(
             onDismissRequest = { showArchiveSheet = false },
-            containerColor = Color(0xF217121E),
+            containerColor = Color(0xF50E081A),
             contentColor = Color.White,
         ) {
             Column(
@@ -1130,7 +1130,7 @@ private fun PrernaReelsNativeApp(
         var qCap by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCustomDialog = false },
-            containerColor = Color(0xF51A1521),
+            containerColor = Color(0xF7110A1E),
             title = { Text("New Custom Quote", fontWeight = FontWeight.Bold, color = Color.White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1140,7 +1140,7 @@ private fun PrernaReelsNativeApp(
             },
             confirmButton = {
                 Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF141110)),
+                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF0A0710)),
                     onClick = {
                         if (qText.isNotBlank()) {
                             val np = PostItem(
@@ -1171,7 +1171,7 @@ private fun PrernaReelsNativeApp(
         val detected = remember(pLink) { StudioRepository.parseInstagramHandle(pLink) }
         AlertDialog(
             onDismissRequest = { showAddPageDialog = false },
-            containerColor = Color(0xF51A1521),
+            containerColor = Color(0xF7110A1E),
             title = { Text("Add Instagram Page", fontWeight = FontWeight.Bold, color = Color.White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1184,7 +1184,7 @@ private fun PrernaReelsNativeApp(
             },
             confirmButton = {
                 Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF141110)),
+                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF0A0710)),
                     onClick = {
                         if (detected.isNotBlank()) {
                             val acc = IgAccount(
@@ -1192,7 +1192,7 @@ private fun PrernaReelsNativeApp(
                                 displayName = pName.trim().ifBlank { detected.removePrefix("@") },
                                 handle = detected,
                                 bio = "सच्चे हिंदी अल्फ़ाज़ ✍️",
-                                avatarColor = 0xFF9E4738.toInt(),
+                                avatarColor = 0xFF7C3AED.toInt(),
                                 followers = 0,
                                 following = 0,
                                 basePosts = 0,
@@ -1220,7 +1220,7 @@ private fun PrernaReelsNativeApp(
 
         AlertDialog(
             onDismissRequest = { showLockDialog = false },
-            containerColor = Color(0xF51A1521),
+            containerColor = Color(0xF7110A1E),
             title = { Text("Biometric App Lock", fontWeight = FontWeight.Bold, color = Color.White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1229,7 +1229,7 @@ private fun PrernaReelsNativeApp(
                         Switch(
                             checked = enabled,
                             onCheckedChange = { enabled = it },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF141110), checkedTrackColor = GlassPalette.Gold),
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF0A0710), checkedTrackColor = GlassPalette.Gold),
                         )
                     }
                     if (enabled) {
@@ -1238,7 +1238,7 @@ private fun PrernaReelsNativeApp(
                             Switch(
                                 checked = bio,
                                 onCheckedChange = { bio = it },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF141110), checkedTrackColor = GlassPalette.Gold),
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF0A0710), checkedTrackColor = GlassPalette.Gold),
                             )
                         }
                         OutlinedTextField(
@@ -1263,7 +1263,7 @@ private fun PrernaReelsNativeApp(
             },
             confirmButton = {
                 Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF141110)),
+                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF0A0710)),
                     onClick = {
                         var hash = lockConfig.pinHash
                         if (enabled && (hash.isEmpty() || pin.isNotEmpty() || confirm.isNotEmpty())) {

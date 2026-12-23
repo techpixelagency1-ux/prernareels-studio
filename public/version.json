@@ -1,8 +1,8 @@
 {
-  "version": "5.1.0",
-  "minApkVersion": "5.1.0",
-  "apkVersion": "5.1.0",
-  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v5.1-AndroidStudio.apk",
+  "version": "5.2.0",
+  "minApkVersion": "5.2.0",
+  "apkVersion": "5.2.0",
+  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v5.2-AndroidStudio.apk",
   "updatedAt": "2026-12-23",
-  "notes": "v5.1 Pure Android Studio Kotlin app: Animated Splash Screen, 3-step Instagram Page Onboarding (paste any IG URL!), true dark Glassmorphism UI, Hamburger Navigation Drawer, floating glass bottom bar, matching dark glass Editor, and smart Back Press navigation with double-back exit."
+  "notes": "v5.2 Yellow + Black + Purple Glassmorphism theme (#FFD60A / #06050A / #8B5CF6) across Splash Screen, Onboarding, Home, Hamburger Drawer, Editor, IG Grid, Archive & Biometric Lock."
 }

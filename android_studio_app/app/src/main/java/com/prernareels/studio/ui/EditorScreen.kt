@@ -47,7 +47,7 @@ private val TEXT_COLORS = listOf(
     0xFF2B211E.toInt() to "Ink",
     0xFF000000.toInt() to "Black",
     0xFFF6F0E6.toInt() to "Cream",
-    0xFFE4B653.toInt() to "Gold",
+    0xFFFFD60A.toInt() to "Gold",
     0xFF8B2E24.toInt() to "Wine",
 )
 
@@ -123,7 +123,7 @@ fun EditorScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 6.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Brush.linearGradient(listOf(Color(0x28FFFFFF), Color(0x14FFFFFF))))
+                    .background(Brush.linearGradient(listOf(Color(0x2E8B5CF6), Color(0x2A0B0714))))
                     .border(1.dp, GlassPalette.GlassBorder, RoundedCornerShape(20.dp))
                     .height(50.dp)
                     .padding(horizontal = 4.dp),
@@ -187,7 +187,7 @@ fun EditorScreen(
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = GlassPalette.Gold,
-                        contentColor = Color(0xFF141110),
+                        contentColor = Color(0xFF0A0710),
                     ),
                     contentPadding = PaddingValues(horizontal = 13.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(12.dp),
@@ -234,7 +234,7 @@ fun EditorScreen(
                     .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color(0xEB1F1926), Color(0xF5131018))
+                            listOf(Color(0xEE140C24), Color(0xF708050E))
                         )
                     )
                     .border(
@@ -253,7 +253,7 @@ fun EditorScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0x16FFFFFF))
+                        .background(Color(0x224C1D95))
                         .padding(horizontal = 6.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
@@ -265,12 +265,12 @@ fun EditorScreen(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     if (sel) Brush.linearGradient(
-                                        listOf(Color(0x40F0C45F), Color(0x22D2644F))
+                                        listOf(Color(0x4DFFCD00), Color(0x388B5CF6))
                                     ) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
                                 )
                                 .border(
                                     if (sel) 1.dp else 0.dp,
-                                    if (sel) Color(0x66F0C45F) else Color.Transparent,
+                                    if (sel) Color(0x80FFD60A) else Color.Transparent,
                                     RoundedCornerShape(14.dp),
                                 )
                                 .clickable { activeTool = idx }
@@ -346,7 +346,7 @@ fun EditorScreen(
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = GlassPalette.Gold,
-                                        contentColor = Color(0xFF141110),
+                                        contentColor = Color(0xFF0A0710),
                                     ),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(1f),
@@ -376,7 +376,7 @@ fun EditorScreen(
                                         modifier = Modifier
                                             .width(78.dp)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(if (sel) Color(0x30F0C45F) else Color(0x16FFFFFF))
+                                            .background(if (sel) Color(0x36FFD60A) else Color(0x224C1D95))
                                             .border(
                                                 if (sel) 2.dp else 1.dp,
                                                 if (sel) GlassPalette.Gold else Color(0x24FFFFFF),
@@ -426,7 +426,7 @@ fun EditorScreen(
                                     checked = draft.showLogo,
                                     onCheckedChange = { update(draft.copy(showLogo = it)) },
                                     colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color(0xFF141110),
+                                        checkedThumbColor = Color(0xFF0A0710),
                                         checkedTrackColor = GlassPalette.Gold,
                                     ),
                                 )
@@ -439,7 +439,7 @@ fun EditorScreen(
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = GlassPalette.Gold,
-                                        contentColor = Color(0xFF141110),
+                                        contentColor = Color(0xFF0A0710),
                                     ),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(1f),

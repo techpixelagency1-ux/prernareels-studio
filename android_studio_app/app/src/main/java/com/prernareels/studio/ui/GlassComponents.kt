@@ -38,18 +38,19 @@ import com.prernareels.studio.data.LockConfig
 import java.io.File
 
 object GlassPalette {
-    val BgDeep = Color(0xFF0E0C10)
-    val BgMid = Color(0xFF17131B)
-    val Gold = Color(0xFFF0C45F)
-    val GoldDeep = Color(0xFFC9922B)
-    val Rose = Color(0xFFD2644F)
-    val Emerald = Color(0xFF34C78A)
-    val TextPrimary = Color(0xFFF7F4EE)
-    val TextMuted = Color(0xFFAFA7A0)
-    val GlassFill = Color(0x16FFFFFF)
-    val GlassFillStrong = Color(0x22FFFFFF)
+    val BgDeep = Color(0xFF06050A)      // Pure obsidian black with faint violet depth
+    val BgMid = Color(0xFF140B24)       // Deep royal purple-black
+    val Gold = Color(0xFFFFD60A)        // Electric creator yellow
+    val GoldDeep = Color(0xFFF5B700)    // Rich warm yellow-gold
+    val Rose = Color(0xFF8B5CF6)        // Vibrant royal purple accent
+    val PurpleDeep = Color(0xFF5B21B6)  // Deep glowing purple
+    val Emerald = Color(0xFF34C78A)     // Status green
+    val TextPrimary = Color(0xFFF9F7FF) // Crisp white
+    val TextMuted = Color(0xFFB6ABC9)   // Soft lavender-grey
+    val GlassFill = Color(0x1C8B5CF6)
+    val GlassFillStrong = Color(0x288B5CF6)
     val GlassBorder = Brush.linearGradient(
-        listOf(Color(0x42FFFFFF), Color(0x10FFFFFF), Color(0x24F0C45F))
+        listOf(Color(0x58FFD60A), Color(0x1CFFFFFF), Color(0x668B5CF6))
     )
 }
 
@@ -60,38 +61,47 @@ fun GlassBackdrop(content: @Composable BoxScope.() -> Unit) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF0D0B10), Color(0xFF16111B), Color(0xFF120F11))
+                    listOf(Color(0xFF06050A), Color(0xFF130A22), Color(0xFF050408))
                 )
             )
     ) {
-        // Soft luminous ambient orbs shining behind frosted glass cards
+        // Luminous Yellow & Purple ambient orbs glowing behind frosted black glass cards
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x38F0C45F), Color.Transparent),
-                    center = Offset(size.width * 0.14f, size.height * 0.12f),
-                    radius = size.width * 0.68f,
-                ),
-                center = Offset(size.width * 0.14f, size.height * 0.12f),
-                radius = size.width * 0.68f,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x32C95342), Color.Transparent),
-                    center = Offset(size.width * 0.88f, size.height * 0.36f),
-                    radius = size.width * 0.62f,
-                ),
-                center = Offset(size.width * 0.88f, size.height * 0.36f),
-                radius = size.width * 0.62f,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x286D4CC9), Color.Transparent),
-                    center = Offset(size.width * 0.25f, size.height * 0.82f),
+                    colors = listOf(Color(0x3DFFD60A), Color.Transparent),
+                    center = Offset(size.width * 0.14f, size.height * 0.10f),
                     radius = size.width * 0.65f,
                 ),
-                center = Offset(size.width * 0.25f, size.height * 0.82f),
+                center = Offset(size.width * 0.14f, size.height * 0.10f),
                 radius = size.width * 0.65f,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x4A7C3AED), Color.Transparent),
+                    center = Offset(size.width * 0.88f, size.height * 0.34f),
+                    radius = size.width * 0.70f,
+                ),
+                center = Offset(size.width * 0.88f, size.height * 0.34f),
+                radius = size.width * 0.70f,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x3D5B21B6), Color.Transparent),
+                    center = Offset(size.width * 0.20f, size.height * 0.80f),
+                    radius = size.width * 0.72f,
+                ),
+                center = Offset(size.width * 0.20f, size.height * 0.80f),
+                radius = size.width * 0.72f,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x22FFD60A), Color.Transparent),
+                    center = Offset(size.width * 0.85f, size.height * 0.90f),
+                    radius = size.width * 0.50f,
+                ),
+                center = Offset(size.width * 0.85f, size.height * 0.90f),
+                radius = size.width * 0.50f,
             )
         }
         content()
@@ -111,8 +121,8 @@ fun GlassCard(
         .clip(shape)
         .background(
             Brush.linearGradient(
-                if (strong) listOf(Color(0x2AFFFFFF), Color(0x14FFFFFF))
-                else listOf(Color(0x1EFFFFFF), Color(0x0DFFFFFF))
+                if (strong) listOf(Color(0x336D28D9), Color(0x55120B1F))
+                else listOf(Color(0x224C1D95), Color(0x440D0914))
             )
         )
         .border(1.dp, GlassPalette.GlassBorder, shape)
@@ -188,7 +198,7 @@ fun FloatingGlassBottomBar(
                 .clip(RoundedCornerShape(28.dp))
                 .background(
                     Brush.linearGradient(
-                        listOf(Color(0xDD1F1B24), Color(0xCC171319))
+                        listOf(Color(0xE8160D28), Color(0xE809060F))
                     )
                 )
                 .border(1.dp, GlassPalette.GlassBorder, RoundedCornerShape(28.dp))
@@ -205,7 +215,7 @@ fun FloatingGlassBottomBar(
                         .clip(RoundedCornerShape(20.dp))
                         .background(
                             if (sel) Brush.linearGradient(
-                                listOf(Color(0x3DF0C45F), Color(0x1FD2644F))
+                                listOf(Color(0x44FFD60A), Color(0x448B5CF6))
                             ) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
                         )
                         .clickable { onSelect(idx) }
@@ -262,7 +272,7 @@ fun GlassDrawerContent(
     onLockNow: () -> Unit,
 ) {
     ModalDrawerSheet(
-        drawerContainerColor = Color(0xF0151118),
+        drawerContainerColor = Color(0xF50B0714),
         drawerContentColor = GlassPalette.TextPrimary,
         modifier = Modifier.width(304.dp),
     ) {
@@ -401,7 +411,7 @@ private fun DrawerRow(
             .padding(vertical = 2.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(
-                if (selected) Color(0x26F0C45F) else Color.Transparent
+                if (selected) Color(0x33FFD60A) else Color.Transparent
             )
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
