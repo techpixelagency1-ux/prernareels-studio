@@ -140,7 +140,7 @@ fun EditorScreen(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = {
-                    val nextQ = repo.pickReplacement(draft.quoteId, draft.category)
+                    val nextQ = repo.pickReplacementFor(currentAccount, draft.quoteId)
                     if (nextQ != null) {
                         val s = draft.captionStyleIdx + 1
                         val seed = draft.hashtagSeed + 1
@@ -149,13 +149,13 @@ fun EditorScreen(
                                 quoteId = nextQ.id,
                                 category = nextQ.category,
                                 text = nextQ.text,
-                                caption = repo.generateCaption(nextQ.text, nextQ.category, s, currentAccount.handle),
-                                hashtags = repo.rotateTags(nextQ.category, currentAccount.handle, seed),
+                                caption = repo.generateCaptionFor(currentAccount, nextQ.text, nextQ.category, s),
+                                hashtags = repo.rotateTagsFor(currentAccount, nextQ.category, seed),
                                 captionStyleIdx = s,
                                 hashtagSeed = seed,
                             )
                         )
-                        Toast.makeText(ctx, "New quote, caption & tags ✓", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, "New post for ${currentAccount.handle} ✓", Toast.LENGTH_SHORT).show()
                     }
                 }) {
                     Icon(Icons.Default.Refresh, "Regenerate", tint = GlassPalette.Gold)
@@ -607,7 +607,7 @@ fun EditorScreen(
                                 Row {
                                     TextButton(onClick = {
                                         val s = (draft.captionStyleIdx + 1) % 4
-                                        update(draft.copy(caption = repo.generateCaption(draft.text, draft.category, s, currentAccount.handle), captionStyleIdx = s))
+                                        update(draft.copy(caption = repo.generateCaptionFor(currentAccount, draft.text, draft.category, s), captionStyleIdx = s))
                                     }) {
                                         Icon(Icons.Default.Refresh, null, tint = GlassPalette.Gold, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
@@ -635,7 +635,7 @@ fun EditorScreen(
                                 Row {
                                     TextButton(onClick = {
                                         val seed = draft.hashtagSeed + 1
-                                        update(draft.copy(hashtags = repo.rotateTags(draft.category, currentAccount.handle, seed), hashtagSeed = seed))
+                                        update(draft.copy(hashtags = repo.rotateTagsFor(currentAccount, draft.category, seed), hashtagSeed = seed))
                                     }) { Text("New Tags", color = GlassPalette.Gold, fontSize = 12.sp) }
                                     TextButton(onClick = {
                                         update(draft.copy(hashtags = repo.optimizeTags(draft.hashtags, draft.category, currentAccount.handle)))

@@ -163,12 +163,20 @@ fun GlassAvatar(acc: IgAccount, size: Dp = 36.dp) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            else -> Text(
-                acc.displayName.take(1),
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = (size.value * 0.42f).sp
-            )
+            else -> {
+                val mono = acc.displayName.trim()
+                    .split(Regex("\\s+"))
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.take(1).uppercase() }
+                    .ifBlank { acc.handle.removePrefix("@").take(1).uppercase().ifBlank { "P" } }
+                Text(
+                    mono,
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (size.value * (if (mono.length > 1) 0.34f else 0.42f)).sp
+                )
+            }
         }
     }
 }

@@ -1,8 +1,8 @@
 {
-  "version": "5.6.0",
-  "minApkVersion": "5.6.0",
-  "apkVersion": "5.6.0",
-  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v5.6-AndroidStudio.apk",
+  "version": "5.7.0",
+  "minApkVersion": "5.7.0",
+  "apkVersion": "5.7.0",
+  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v5.7-AndroidStudio.apk",
   "updatedAt": "2026-12-23",
-  "notes": "v5.6: 8 Luxury Straight (0°) Paper Styles! Added Royal Velvet (Black/Purple/Gold), Rose Petal, Kraft Note (washi tape + lavender), upgraded Obsidian Gold & Cream Gold — plus gold quote marks & crisp watermark pills!"
+  "notes": "v5.7: 100% Dynamic Multi-Page Engine! Adding any IG link auto-detects page name, niche & language (Fitness, Business, Mindset, Lifestyle, Hindi Shayari, Love, Life), generates tailored quotes/captions/hashtags, draws custom monogram badge per page (no logo leak!), adds Edit/Delete page dialog & fixes bottom scroll padding."
 }

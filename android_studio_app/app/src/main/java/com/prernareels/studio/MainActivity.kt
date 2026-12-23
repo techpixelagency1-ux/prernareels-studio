@@ -180,11 +180,35 @@ private fun PrernaReelsNativeApp(
     var showSetupWizard by remember { mutableStateOf(false) }
 
     var tab by remember { mutableIntStateOf(0) } // 0=Home, 1=Styles, 2=IG Grid, 3=Pages
-    var accounts by remember { mutableStateOf(repo.loadAccounts()) }
+    var accounts by remember {
+        val loaded = repo.loadAccounts()
+        // Auto-upgrade any previously added non-Prerna page stuck with hardcoded Hindi bio/niche
+        var migrated = false
+        val fixed = loaded.map { acc ->
+            if (!acc.isPrimaryPrerna && acc.niche == "shayari" && acc.bio.trim() == "सच्चे हिंदी अल्फ़ाज़ ✍️") {
+                val det = NicheEngine.detectFromHandle(acc.handle)
+                if (det.niche.id != "shayari") {
+                    migrated = true
+                    acc.copy(
+                        displayName = if (acc.displayName.equals(acc.handle.removePrefix("@"), ignoreCase = true)) det.displayName else acc.displayName,
+                        bio = det.niche.defaultBio,
+                        niche = det.niche.id,
+                        language = det.niche.language,
+                        pageUrl = acc.pageUrl.ifBlank { det.pageUrl },
+                        lockedTemplateId = det.niche.defaultTemplateId,
+                        avatarColor = det.niche.accentColor,
+                        lastAutoDate = "",
+                    )
+                } else acc
+            } else acc
+        }
+        if (migrated) repo.saveAccounts(fixed)
+        mutableStateOf(fixed)
+    }
     var activeId by remember { mutableStateOf(repo.loadActiveAccountId(accounts)) }
     val active = accounts.firstOrNull { it.id == activeId } ?: accounts.first()
 
-    var batch by remember(activeId, active.dailyCount) {
+    var batch by remember(activeId, active.dailyCount, active.niche, active.language) {
         val today = StudioRepository.todayIST()
         val saved = repo.loadPosts(activeId, "batch")
         val initial = if (saved.isNotEmpty() && active.lastAutoDate == today) {
@@ -202,6 +226,7 @@ private fun PrernaReelsNativeApp(
     var library by remember(activeId) { mutableStateOf(repo.loadPosts(activeId, "library")) }
     var streak by remember(activeId) { mutableIntStateOf(repo.loadStreak(activeId)) }
     var editingPost by remember { mutableStateOf<PostItem?>(null) }
+    var editingAccount by remember { mutableStateOf<IgAccount?>(null) }
     var filterSlot by remember { mutableStateOf("All") }
     var showArchiveSheet by remember { mutableStateOf(false) }
     var showCustomDialog by remember { mutableStateOf(false) }
@@ -400,6 +425,7 @@ private fun PrernaReelsNativeApp(
             showArchiveSheet -> showArchiveSheet = false
             showCustomDialog -> showCustomDialog = false
             showAddPageDialog -> showAddPageDialog = false
+            editingAccount != null -> editingAccount = null
             showLockDialog -> showLockDialog = false
             availableUpdate != null && !downloadingUpdate -> availableUpdate = null
             tab == 0 && filterSlot != "All" -> filterSlot = "All"
@@ -738,7 +764,7 @@ private fun PrernaReelsNativeApp(
                                                             IconButton(
                                                                 modifier = Modifier.size(29.dp),
                                                                 onClick = {
-                                                                    val nq = repo.pickReplacement(post.quoteId, post.category) ?: return@IconButton
+                                                                    val nq = repo.pickReplacementFor(active, post.quoteId) ?: return@IconButton
                                                                     val s = post.captionStyleIdx + 1
                                                                     val sd = post.hashtagSeed + 1
                                                                     updatePost(
@@ -746,13 +772,13 @@ private fun PrernaReelsNativeApp(
                                                                             quoteId = nq.id,
                                                                             category = nq.category,
                                                                             text = nq.text,
-                                                                            caption = repo.generateCaption(nq.text, nq.category, s, active.handle),
-                                                                            hashtags = repo.rotateTags(nq.category, active.handle, sd),
+                                                                            caption = repo.generateCaptionFor(active, nq.text, nq.category, s),
+                                                                            hashtags = repo.rotateTagsFor(active, nq.category, sd),
                                                                             captionStyleIdx = s,
                                                                             hashtagSeed = sd,
                                                                         )
                                                                     )
-                                                                    Toast.makeText(ctx, "Regenerated ✓", Toast.LENGTH_SHORT).show()
+                                                                    Toast.makeText(ctx, "Regenerated for ${active.handle} ✓", Toast.LENGTH_SHORT).show()
                                                                 },
                                                             ) {
                                                                 Icon(Icons.Default.Refresh, "Regenerate", modifier = Modifier.size(16.dp), tint = GlassPalette.Gold)
@@ -936,19 +962,20 @@ private fun PrernaReelsNativeApp(
                                     Modifier
                                         .fillMaxSize()
                                         .verticalScroll(rememberScrollState())
-                                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp),
+                                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 124.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Text("INSTAGRAM PAGES (${accounts.size})", fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.4.sp, color = GlassPalette.TextMuted, modifier = Modifier.padding(start = 4.dp))
                                     accounts.forEach { acc ->
                                         val isCur = acc.id == activeId
+                                        val nicheLabel = NicheEngine.nicheById(acc.niche).label
                                         GlassCard(
                                             strong = isCur,
                                             radius = 18.dp,
                                             onClick = {
                                                 activeId = acc.id
                                                 repo.saveActiveAccountId(acc.id)
-                                                Toast.makeText(ctx, "Switched to ${acc.handle}", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(ctx, "Switched to ${acc.handle} ($nicheLabel)", Toast.LENGTH_SHORT).show()
                                             },
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -958,20 +985,27 @@ private fun PrernaReelsNativeApp(
                                                 GlassAvatar(acc, size = 44.dp)
                                                 Spacer(Modifier.width(12.dp))
                                                 Column(Modifier.weight(1f)) {
-                                                    Text(acc.displayName, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = Color.White)
-                                                    Text("${acc.handle} · ${acc.dailyCount}/day", fontSize = 12.sp, color = GlassPalette.TextMuted)
+                                                    Text(acc.displayName, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text("${acc.handle} · ${acc.dailyCount}/day", fontSize = 11.5.sp, color = GlassPalette.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(nicheLabel, fontSize = 11.sp, color = GlassPalette.TextMuted, maxLines = 1)
                                                 }
                                                 if (isCur) {
                                                     Text(
                                                         "Active",
-                                                        fontSize = 11.sp,
+                                                        fontSize = 10.5.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = GlassPalette.Emerald,
                                                         modifier = Modifier
                                                             .clip(RoundedCornerShape(99.dp))
                                                             .background(Color(0x2234C78A))
-                                                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                                                            .padding(horizontal = 8.dp, vertical = 3.dp),
                                                     )
+                                                }
+                                                IconButton(
+                                                    modifier = Modifier.size(34.dp),
+                                                    onClick = { editingAccount = acc },
+                                                ) {
+                                                    Icon(Icons.Outlined.Edit, "Edit Page", tint = Color(0xCCFFFFFF), modifier = Modifier.size(18.dp))
                                                 }
                                             }
                                         }
@@ -1184,10 +1218,10 @@ private fun PrernaReelsNativeApp(
                             val np = PostItem(
                                 id = "custom-${System.nanoTime()}",
                                 quoteId = "custom",
-                                category = "dil",
+                                category = active.niche,
                                 text = qText.trim(),
-                                caption = qCap.trim().ifBlank { repo.generateCaption(qText.trim(), "dil", 0, active.handle) },
-                                hashtags = repo.rotateTags("dil", active.handle, 0),
+                                caption = qCap.trim().ifBlank { repo.generateCaptionFor(active, qText.trim(), active.niche, 0) },
+                                hashtags = repo.rotateTagsFor(active, active.niche, 0),
                                 topLabel = active.displayName,
                                 templateId = active.lockedTemplateId,
                                 logoPos = active.defaultLogoPos,
@@ -1204,48 +1238,244 @@ private fun PrernaReelsNativeApp(
     }
 
     if (showAddPageDialog) {
-        var pName by remember { mutableStateOf("") }
         var pLink by remember { mutableStateOf("") }
-        val detected = remember(pLink) { StudioRepository.parseInstagramHandle(pLink) }
+        var pName by remember { mutableStateOf("") }
+        var nameEdited by remember { mutableStateOf(false) }
+        var selectedNicheId by remember { mutableStateOf("") }
+        var fetching by remember { mutableStateOf(false) }
+
+        val detected = remember(pLink) { NicheEngine.detectFromHandle(pLink) }
+        val activeNiche = remember(selectedNicheId, detected.niche.id) {
+            if (selectedNicheId.isNotBlank()) NicheEngine.nicheById(selectedNicheId) else detected.niche
+        }
+        val effectiveName = if (nameEdited) pName else detected.displayName
+
         AlertDialog(
-            onDismissRequest = { showAddPageDialog = false },
+            onDismissRequest = { if (!fetching) showAddPageDialog = false },
             containerColor = Color(0xF7110A1E),
-            title = { Text("Add Instagram Page", fontWeight = FontWeight.Bold, color = Color.White) },
+            title = { Text("Add Instagram Page", fontWeight = FontWeight.ExtraBold, color = Color.White) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(pLink, { pLink = it }, label = { Text("Instagram Link or @handle") }, placeholder = { Text("instagram.com/yourpage") }, singleLine = true, colors = glassTextFieldColors())
-                    if (detected.isNotBlank()) {
-                        Text("Detected: $detected ✓", color = GlassPalette.Emerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedTextField(
+                        value = pLink,
+                        onValueChange = { pLink = it },
+                        label = { Text("Instagram Link or @handle") },
+                        placeholder = { Text("instagram.com/yourpage") },
+                        singleLine = true,
+                        colors = glassTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (detected.handle.isNotBlank()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x2234C78A))
+                                .border(1.dp, Color(0x5534C78A), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                "Detected: ${detected.handle} ✓",
+                                color = GlassPalette.Emerald,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "Auto-matched: ${activeNiche.label} (${activeNiche.language.replaceFirstChar { it.uppercase() }})",
+                                color = Color(0xFFE6DFF2),
+                                fontSize = 11.sp,
+                            )
+                        }
                     }
-                    OutlinedTextField(pName, { pName = it }, label = { Text("Page Name (Optional)") }, singleLine = true, colors = glassTextFieldColors())
+                    OutlinedTextField(
+                        value = effectiveName,
+                        onValueChange = {
+                            pName = it
+                            nameEdited = true
+                        },
+                        label = { Text("Display Name (Auto-formatted)") },
+                        singleLine = true,
+                        colors = glassTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "PAGE NICHE & CONTENT LANGUAGE",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        color = GlassPalette.TextMuted,
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        NicheEngine.allNiches.forEach { n ->
+                            FilterChip(
+                                selected = activeNiche.id == n.id,
+                                onClick = { selectedNicheId = n.id },
+                                colors = glassChipColors(),
+                                label = { Text(n.label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                            )
+                        }
+                    }
+                    if (fetching) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(color = GlassPalette.Gold, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                            Text("Fetching page details & building daily posts...", color = GlassPalette.Gold, fontSize = 11.5.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !fetching && detected.handle.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF0A0710)),
+                    onClick = {
+                        fetching = true
+                        val spec = activeNiche
+                        val fallbackName = effectiveName.trim().ifBlank { detected.displayName }
+                        val handle = detected.handle
+                        val url = detected.pageUrl
+                        thread {
+                            val hint = NicheEngine.fetchPublicProfileHint(handle)
+                            val finalName = if (!nameEdited && !hint?.displayName.isNullOrBlank()) {
+                                hint!!.displayName!!
+                            } else fallbackName
+                            val finalBio = if (!hint?.bio.isNullOrBlank()) hint!!.bio!! else spec.defaultBio
+                            val today = StudioRepository.todayIST()
+                            val acc = IgAccount(
+                                id = "acc-${System.currentTimeMillis()}",
+                                displayName = finalName,
+                                handle = handle,
+                                bio = finalBio,
+                                avatarColor = spec.accentColor,
+                                followers = 0,
+                                following = 0,
+                                basePosts = 0,
+                                lockDesign = true,
+                                lockedTemplateId = spec.defaultTemplateId,
+                                defaultLogoPos = LogoPosition.TOP_RIGHT,
+                                dailyCount = 4,
+                                lastAutoDate = today,
+                                niche = spec.id,
+                                language = spec.language,
+                                pageUrl = url,
+                            )
+                            val freshBatch = repo.buildDailyBatch(acc, acc.dailyCount)
+                            repo.savePosts(acc.id, "batch", freshBatch)
+                            (ctx as? FragmentActivity)?.runOnUiThread {
+                                fetching = false
+                                accounts = accounts + acc
+                                repo.saveAccounts(accounts)
+                                activeId = acc.id
+                                repo.saveActiveAccountId(acc.id)
+                                batch = freshBatch
+                                filterSlot = "All"
+                                showAddPageDialog = false
+                                tab = 0 // Jump straight to Home so user sees custom posts immediately!
+                                Toast.makeText(
+                                    ctx,
+                                    "Ready for ${acc.handle} · ${spec.label} (${freshBatch.size} posts) ✨",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    },
+                ) { Text(if (fetching) "Setting up..." else "Add & Create Posts", fontWeight = FontWeight.ExtraBold) }
+            },
+            dismissButton = {
+                if (!fetching) {
+                    TextButton(onClick = { showAddPageDialog = false }) { Text("Cancel", color = GlassPalette.TextMuted) }
+                }
+            }
+        )
+    }
+
+    editingAccount?.let { target ->
+        var eName by remember(target.id) { mutableStateOf(target.displayName) }
+        var eBio by remember(target.id) { mutableStateOf(target.bio) }
+        var eNiche by remember(target.id) { mutableStateOf(target.niche) }
+        AlertDialog(
+            onDismissRequest = { editingAccount = null },
+            containerColor = Color(0xF7110A1E),
+            title = { Text("Edit ${target.handle}", fontWeight = FontWeight.ExtraBold, color = Color.White) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedTextField(eName, { eName = it }, label = { Text("Display Name") }, singleLine = true, colors = glassTextFieldColors(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(eBio, { eBio = it }, label = { Text("Bio") }, minLines = 2, colors = glassTextFieldColors(), modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "PAGE NICHE & LANGUAGE",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        color = GlassPalette.TextMuted,
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        NicheEngine.allNiches.forEach { n ->
+                            FilterChip(
+                                selected = eNiche == n.id,
+                                onClick = { eNiche = n.id },
+                                colors = glassChipColors(),
+                                label = { Text(n.label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                            )
+                        }
+                    }
+                    if (!target.isPrimaryPrerna && accounts.size > 1) {
+                        TextButton(
+                            onClick = {
+                                val nextList = accounts.filterNot { it.id == target.id }
+                                accounts = nextList
+                                repo.saveAccounts(nextList)
+                                if (activeId == target.id) {
+                                    activeId = nextList.first().id
+                                    repo.saveActiveAccountId(activeId)
+                                }
+                                editingAccount = null
+                                Toast.makeText(ctx, "Removed ${target.handle}", Toast.LENGTH_SHORT).show()
+                            },
+                        ) {
+                            Icon(Icons.Default.DeleteOutline, null, tint = Color(0xFFF3887B), modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Remove Page", color = Color(0xFFF3887B), fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF0A0710)),
                     onClick = {
-                        if (detected.isNotBlank()) {
-                            val acc = IgAccount(
-                                id = "acc-${System.currentTimeMillis()}",
-                                displayName = pName.trim().ifBlank { detected.removePrefix("@") },
-                                handle = detected,
-                                bio = "सच्चे हिंदी अल्फ़ाज़ ✍️",
-                                avatarColor = 0xFF7C3AED.toInt(),
-                                followers = 0,
-                                following = 0,
-                                basePosts = 0,
-                            )
-                            accounts = accounts + acc
-                            repo.saveAccounts(accounts)
-                            activeId = acc.id
-                            repo.saveActiveAccountId(acc.id)
-                            showAddPageDialog = false
-                            Toast.makeText(ctx, "Added ${acc.handle} ✓", Toast.LENGTH_SHORT).show()
+                        val spec = NicheEngine.nicheById(eNiche)
+                        val nicheChanged = eNiche != target.niche
+                        val upd = target.copy(
+                            displayName = eName.trim().ifBlank { target.displayName },
+                            bio = eBio.trim().ifBlank { spec.defaultBio },
+                            niche = spec.id,
+                            language = spec.language,
+                            lastAutoDate = if (nicheChanged) "" else target.lastAutoDate,
+                        )
+                        accounts = accounts.map { if (it.id == upd.id) upd else it }
+                        repo.saveAccounts(accounts)
+                        if (activeId == upd.id && nicheChanged) {
+                            val fresh = repo.buildDailyBatch(upd, upd.dailyCount)
+                            repo.savePosts(upd.id, "batch", fresh)
+                            batch = fresh
                         }
+                        editingAccount = null
+                        Toast.makeText(ctx, "Saved ${upd.handle} (${spec.label}) ✓", Toast.LENGTH_SHORT).show()
                     },
-                ) { Text("Add Page", fontWeight = FontWeight.Bold) }
+                ) { Text("Save", fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { showAddPageDialog = false }) { Text("Cancel", color = GlassPalette.TextMuted) } }
+            dismissButton = { TextButton(onClick = { editingAccount = null }) { Text("Cancel", color = GlassPalette.TextMuted) } }
         )
     }
 

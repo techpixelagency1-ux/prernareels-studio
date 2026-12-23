@@ -200,54 +200,75 @@ object CardRenderer {
 
         canvas.restore()
 
-        // CORNER LOGO BADGE (Top-Right / Top-Left / Bottom-Right / Bottom-Left — NOT center top!)
+        // CORNER LOGO BADGE — 100% dynamic per page!
+        // 1. Custom uploaded logo for THIS page
+        // 2. Official PrernaReels badge ONLY for @prernareels
+        // 3. Crisp monogram emblem using account.avatarColor + initial for any other page
         if (post.showLogo) {
             val logoBmp = getFileBitmap(account.customLogoPath)
-                ?: getDrawableBitmap(ctx, R.drawable.brand_logo)
-            if (logoBmp != null) {
-                val sz = 104f * scale * post.logoSize
-                val marginX = 48f * scale
-                val marginY = if (!hasCustomBg && tpl.id == "vintage_scroll" && h == w) {
-                    132f * scale
-                } else {
-                    44f * scale
-                }
+                ?: if (account.isPrimaryPrerna) getDrawableBitmap(ctx, R.drawable.brand_logo) else null
 
-                val left = when (post.logoPos) {
-                    LogoPosition.TOP_LEFT, LogoPosition.BOTTOM_LEFT -> marginX
-                    LogoPosition.TOP_RIGHT, LogoPosition.BOTTOM_RIGHT -> w - marginX - sz
-                }
-                val top = when (post.logoPos) {
-                    LogoPosition.TOP_LEFT, LogoPosition.TOP_RIGHT -> marginY
-                    LogoPosition.BOTTOM_LEFT, LogoPosition.BOTTOM_RIGHT -> h - marginY - sz
-                }
-                val rect = RectF(left, top, left + sz, top + sz)
-
-                // Soft shadow under logo
-                val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0x33000000
-                    setShadowLayer(12f * scale, 0f, 3f * scale, 0x44000000)
-                }
-                val clipPath = Path()
-                if (post.logoShape == LogoShape.CIRCLE) {
-                    clipPath.addOval(rect, Path.Direction.CW)
-                } else {
-                    clipPath.addRoundRect(rect, 22f * scale, 22f * scale, Path.Direction.CW)
-                }
-                canvas.drawPath(clipPath, shadowPaint)
-
-                canvas.save()
-                canvas.clipPath(clipPath)
-                drawCenterCrop(canvas, logoBmp, rect)
-                canvas.restore()
-
-                val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    color = 0xFFFFD60A.toInt()
-                    strokeWidth = 3.5f * scale
-                }
-                canvas.drawPath(clipPath, ringPaint)
+            val sz = 104f * scale * post.logoSize
+            val marginX = 48f * scale
+            val marginY = if (!hasCustomBg && tpl.id == "vintage_scroll" && h == w) {
+                132f * scale
+            } else {
+                44f * scale
             }
+
+            val left = when (post.logoPos) {
+                LogoPosition.TOP_LEFT, LogoPosition.BOTTOM_LEFT -> marginX
+                LogoPosition.TOP_RIGHT, LogoPosition.BOTTOM_RIGHT -> w - marginX - sz
+            }
+            val top = when (post.logoPos) {
+                LogoPosition.TOP_LEFT, LogoPosition.TOP_RIGHT -> marginY
+                LogoPosition.BOTTOM_LEFT, LogoPosition.BOTTOM_RIGHT -> h - marginY - sz
+            }
+            val rect = RectF(left, top, left + sz, top + sz)
+
+            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0x33000000
+                setShadowLayer(12f * scale, 0f, 3f * scale, 0x44000000)
+            }
+            val clipPath = Path()
+            if (post.logoShape == LogoShape.CIRCLE) {
+                clipPath.addOval(rect, Path.Direction.CW)
+            } else {
+                clipPath.addRoundRect(rect, 22f * scale, 22f * scale, Path.Direction.CW)
+            }
+            canvas.drawPath(clipPath, shadowPaint)
+
+            canvas.save()
+            canvas.clipPath(clipPath)
+            if (logoBmp != null) {
+                drawCenterCrop(canvas, logoBmp, rect)
+            } else {
+                // Dynamic monogram emblem for newly added Instagram pages
+                canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = account.avatarColor })
+                val mono = account.displayName.trim()
+                    .split(Regex("\\s+"))
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.take(1).uppercase() }
+                    .ifBlank { account.handle.removePrefix("@").take(1).uppercase().ifBlank { "P" } }
+                val mPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    this.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    textSize = (if (mono.length > 1) 40f else 50f) * scale * post.logoSize
+                    textAlign = Paint.Align.CENTER
+                }
+                val fm = mPaint.fontMetrics
+                val textY = rect.centerY() - (fm.ascent + fm.descent) / 2f
+                canvas.drawText(mono, rect.centerX(), textY, mPaint)
+            }
+            canvas.restore()
+
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                color = 0xFFFFD60A.toInt()
+                strokeWidth = 3.5f * scale
+            }
+            canvas.drawPath(clipPath, ringPaint)
         }
 
         // Optional Bottom @handle Watermark (clean pill across all luxury paper styles)

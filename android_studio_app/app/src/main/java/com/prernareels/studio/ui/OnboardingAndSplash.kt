@@ -185,18 +185,23 @@ fun OnboardingSetupScreen(
     var step by remember { mutableIntStateOf(0) } // 0 = IG Link, 1 = Logo & Corner, 2 = Style & Goal
     var rawLink by remember { mutableStateOf(existingAccount?.handle ?: "") }
     var displayName by remember { mutableStateOf(existingAccount?.displayName ?: "") }
-    var nicheId by remember { mutableStateOf("shayari") }
+    var nameEdited by remember { mutableStateOf(!existingAccount?.displayName.isNullOrBlank()) }
+    var nicheId by remember { mutableStateOf(existingAccount?.niche ?: "") }
     var customLogoPath by remember { mutableStateOf(existingAccount?.customLogoPath ?: "") }
     var logoPos by remember { mutableStateOf(existingAccount?.defaultLogoPos ?: LogoPosition.TOP_RIGHT) }
-    var templateId by remember { mutableStateOf(existingAccount?.lockedTemplateId ?: "torn_blush") }
+    var templateId by remember { mutableStateOf(existingAccount?.lockedTemplateId ?: "") }
     var dailyCount by remember { mutableIntStateOf(existingAccount?.dailyCount ?: 4) }
 
-    val parsedHandle = remember(rawLink) { StudioRepository.parseInstagramHandle(rawLink) }
-    val cleanDisplayName = remember(displayName, parsedHandle) {
+    val detected = remember(rawLink) { NicheEngine.detectFromHandle(rawLink) }
+    val parsedHandle = detected.handle
+    val activeNiche = remember(nicheId, detected.niche.id) {
+        if (nicheId.isNotBlank()) NicheEngine.nicheById(nicheId) else detected.niche
+    }
+    val resolvedTemplateId = if (templateId.isNotBlank()) templateId else activeNiche.defaultTemplateId
+    val cleanDisplayName = remember(displayName, nameEdited, detected.displayName) {
         when {
-            displayName.isNotBlank() -> displayName.trim()
-            parsedHandle.equals("@prernareels", ignoreCase = true) -> "प्रेरणा रील्स"
-            parsedHandle.isNotBlank() -> parsedHandle.removePrefix("@")
+            nameEdited && displayName.isNotBlank() -> displayName.trim()
+            detected.displayName.isNotBlank() -> detected.displayName
             else -> "Your Page"
         }
     }
@@ -221,30 +226,30 @@ fun OnboardingSetupScreen(
     }
 
     fun finishWithAccount(handle: String, name: String, skipDemo: Boolean = false) {
-        val niche = kNiches.firstOrNull { it.id == nicheId } ?: kNiches.first()
+        val spec = activeNiche
         val finalHandle = handle.ifBlank { "@prernareels" }
-        val finalName = if (skipDemo) "प्रेरणा रील्स" else name.ifBlank { finalHandle.removePrefix("@") }
+        val finalName = if (skipDemo) "प्रेरणा रील्स" else name.ifBlank { NicheEngine.prettifyHandle(finalHandle) }
         val isPrerna = finalHandle.equals("@prernareels", ignoreCase = true)
+        val finalNiche = if (isPrerna) NicheEngine.nicheById("shayari") else spec
         val newAcc = IgAccount(
             id = existingAccount?.takeIf { it.handle.equals(finalHandle, ignoreCase = true) }?.id
                 ?: if (isPrerna) "prernareels-main" else "acc-${System.currentTimeMillis()}",
             displayName = finalName,
             handle = finalHandle,
-            bio = if (isPrerna) {
-                "हर एहसास, हर सफ़र के लिए सच्चे हिंदी अल्फ़ाज़ ✍️\nदैनिक प्रेरणा • शायरी • जीवन की बातें"
-            } else {
-                niche.sampleBio
-            },
-            avatarColor = if (isPrerna) 0xFFFFD60A.toInt() else 0xFF7C3AED.toInt(),
+            bio = if (isPrerna) finalNiche.defaultBio else spec.defaultBio,
+            avatarColor = if (isPrerna) 0xFFFFD60A.toInt() else spec.accentColor,
             followers = if (isPrerna) (existingAccount?.followers ?: 44) else 0,
             following = if (isPrerna) (existingAccount?.following ?: 1) else 0,
             basePosts = if (isPrerna) (existingAccount?.basePosts ?: 50) else 0,
             lockDesign = true,
-            lockedTemplateId = templateId,
+            lockedTemplateId = resolvedTemplateId,
             defaultLogoPos = logoPos,
             customLogoPath = customLogoPath,
             dailyCount = dailyCount,
             lastAutoDate = "",
+            niche = finalNiche.id,
+            language = finalNiche.language,
+            pageUrl = detected.pageUrl,
         )
         onComplete(newAcc)
     }
@@ -425,10 +430,13 @@ fun OnboardingSetupScreen(
                                         }
                                         Spacer(Modifier.height(12.dp))
                                         NeoSunkenTextField(
-                                            value = displayName,
-                                            onValueChange = { displayName = it },
-                                            label = "Display Name (Optional)",
-                                            placeholder = "e.g. प्रेरणा रील्स",
+                                            value = if (nameEdited) displayName else detected.displayName,
+                                            onValueChange = {
+                                                displayName = it
+                                                nameEdited = true
+                                            },
+                                            label = "Display Name (Auto-formatted)",
+                                            placeholder = "e.g. Empower Her Fitness Hub",
                                             leadingIcon = {
                                                 Icon(Icons.Default.Badge, null, tint = NeoColors.Yellow, modifier = Modifier.size(19.dp))
                                             },
@@ -440,12 +448,12 @@ fun OnboardingSetupScreen(
                                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                                             horizontalArrangement = Arrangement.spacedBy(7.dp),
                                         ) {
-                                            kNiches.forEach { n ->
+                                            NicheEngine.allNiches.forEach { n ->
                                                 FilterChip(
-                                                    selected = nicheId == n.id,
+                                                    selected = activeNiche.id == n.id,
                                                     onClick = { nicheId = n.id },
                                                     colors = glassChipColors(),
-                                                    label = { Text(n.title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                                    label = { Text(n.label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
                                                 )
                                             }
                                         }
@@ -533,7 +541,7 @@ fun OnboardingSetupScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             kTemplates.forEach { tpl ->
-                                                val sel = templateId == tpl.id
+                                                val sel = resolvedTemplateId == tpl.id
                                                 Column(
                                                     horizontalAlignment = Alignment.CenterHorizontally,
                                                     modifier = Modifier

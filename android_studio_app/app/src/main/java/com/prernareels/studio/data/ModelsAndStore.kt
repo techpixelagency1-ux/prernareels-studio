@@ -16,7 +16,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.random.Random
 
-const val APP_VERSION = "5.6.0"
+const val APP_VERSION = "5.7.0"
 const val LIVE_BASE_URL = "https://prernareels-studio.vercel.app"
 const val GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com/techpixelagency1-ux/prernareels-studio/main/public"
 
@@ -278,6 +278,9 @@ data class IgAccount(
     val igUserId: String = "",
     val igToken: String = "",
     val apiConnected: Boolean = false,
+    val niche: String = "shayari",
+    val language: String = "hindi",
+    val pageUrl: String = "",
 ) {
     val isPrimaryPrerna get() = handle.replace("@", "").lowercase(Locale.ROOT).contains("prernareels")
 
@@ -289,6 +292,7 @@ data class IgAccount(
         put("defaultLogoPos", defaultLogoPos.name); put("customLogoPath", customLogoPath)
         put("dailyCount", dailyCount); put("lastAutoDate", lastAutoDate)
         put("igUserId", igUserId); put("igToken", igToken); put("apiConnected", apiConnected)
+        put("niche", niche); put("language", language); put("pageUrl", pageUrl)
     }
 
     companion object {
@@ -310,6 +314,9 @@ data class IgAccount(
             igUserId = j.optString("igUserId"),
             igToken = j.optString("igToken"),
             apiConnected = j.optBoolean("apiConnected", false),
+            niche = j.optString("niche", "shayari"),
+            language = j.optString("language", "hindi"),
+            pageUrl = j.optString("pageUrl", ""),
         )
     }
 }
@@ -383,7 +390,7 @@ class StudioRepository(private val ctx: Context) {
         if (conn.responseCode == 200) {
             val j = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val latest = j.optString("version", APP_VERSION)
-            val url = j.optString("apkUrl", "$LIVE_BASE_URL/PrernaReels-Studio-v5.6-AndroidStudio.apk")
+            val url = j.optString("apkUrl", "$LIVE_BASE_URL/PrernaReels-Studio-v5.7-AndroidStudio.apk")
             if (compareSemver(latest, APP_VERSION) > 0) Pair(latest, url) else null
         } else null
     }.getOrNull()
@@ -497,24 +504,42 @@ class StudioRepository(private val ctx: Context) {
         val used = loadUsedIds(acc.id)
         val inBatch = mutableSetOf<String>()
         val result = mutableListOf<PostItem>()
+        val dynamicPool = NicheEngine.quotePoolFor(acc, quotes)
+        val isEnglish = acc.language.equals("english", ignoreCase = true) ||
+            acc.niche in setOf("fitness", "business", "motivation_en", "quotes_en")
+
         for (i in 0 until count) {
             val slot = if (count == 4 && i < kDailySlots.size) kDailySlots[i] else null
-            val cat = if (filterCat == "all" && slot != null) slot.category else filterCat
-            val pool = if (cat == "all") quotes else quotes.filter { it.category == cat }
+            val pool = when {
+                isEnglish -> dynamicPool
+                filterCat != "all" -> dynamicPool.filter { it.category == filterCat }.ifEmpty { dynamicPool }
+                slot != null -> dynamicPool.filter { it.category == slot.category }.ifEmpty { dynamicPool }
+                else -> dynamicPool
+            }
             var candidates = pool.filter { it.id !in used && it.id !in inBatch }
             if (candidates.isEmpty()) candidates = pool.filter { it.id !in inBatch }
-            if (candidates.isEmpty()) candidates = quotes.filter { it.id !in inBatch }
-            val q = candidates.randomOrNull(Random) ?: quotes[i % quotes.size]
+            if (candidates.isEmpty()) candidates = dynamicPool.filter { it.id !in inBatch }
+            val q = candidates.randomOrNull(Random) ?: dynamicPool[i % dynamicPool.size]
             used.add(q.id)
             inBatch.add(q.id)
+            val generatedCap = if (isEnglish) {
+                NicheEngine.generateCaption(acc, q.text, i).ifBlank { q.caption }
+            } else {
+                q.caption.ifBlank { generateCaption(q.text, q.category, i, acc.handle) }
+            }
+            val generatedTags = if (isEnglish) {
+                NicheEngine.generateHashtags(acc, i)
+            } else {
+                rotateTags(q.category, acc.handle, i)
+            }
             result.add(
                 PostItem(
                     id = "${q.id}-${System.nanoTime()}-$i",
                     quoteId = q.id,
                     category = q.category,
                     text = q.text,
-                    caption = q.caption.ifBlank { generateCaption(q.text, q.category, i, acc.handle) },
-                    hashtags = rotateTags(q.category, acc.handle, i),
+                    caption = generatedCap,
+                    hashtags = generatedTags,
                     topLabel = acc.displayName,
                     templateId = if (acc.lockDesign) acc.lockedTemplateId else q.suggestedTemplate,
                     logoPos = acc.defaultLogoPos,
@@ -532,6 +557,21 @@ class StudioRepository(private val ctx: Context) {
         val same = quotes.filter { it.id != currentId && it.category == category }
         if (same.isNotEmpty()) return same.random()
         return quotes.filter { it.id != currentId }.randomOrNull() ?: quotes.firstOrNull()
+    }
+
+    fun pickReplacementFor(acc: IgAccount, currentId: String): QuoteItem? {
+        return NicheEngine.pickReplacement(acc, currentId, quotes) ?: pickReplacement(currentId, acc.niche)
+    }
+
+    fun generateCaptionFor(acc: IgAccount, text: String, category: String, styleIdx: Int): String {
+        val eng = NicheEngine.generateCaption(acc, text, styleIdx)
+        return eng.ifBlank { generateCaption(text, category, styleIdx, acc.handle) }
+    }
+
+    fun rotateTagsFor(acc: IgAccount, category: String, seed: Int): String {
+        val isEnglish = acc.language.equals("english", ignoreCase = true) ||
+            acc.niche in setOf("fitness", "business", "motivation_en", "quotes_en")
+        return if (isEnglish) NicheEngine.generateHashtags(acc, seed) else rotateTags(category, acc.handle, seed)
     }
 
     fun generateCaption(text: String, category: String, styleIdx: Int, handle: String): String {
