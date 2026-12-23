@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -44,11 +45,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -61,123 +64,96 @@ import java.io.File
 
 @Composable
 fun AnimatedSplashScreen(onFinished: () -> Unit) {
-    var started by remember { mutableStateOf(false) }
-    val scale = remember { androidx.compose.animation.core.Animatable(0.65f) }
+    val scale = remember { androidx.compose.animation.core.Animatable(0.68f) }
     val alpha = remember { androidx.compose.animation.core.Animatable(0f) }
 
-    val pulseTransition = rememberInfiniteTransition(label = "pulse")
-    val ringScale by pulseTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.12f,
+    val pulse = rememberInfiniteTransition(label = "splashArc")
+    val arc by pulse.animateFloat(
+        initialValue = 0.22f,
+        targetValue = 0.88f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = FastOutSlowInEasing),
+            animation = tween(1200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
-        label = "ringScale",
+        label = "arc",
     )
 
     LaunchedEffect(Unit) {
-        started = true
-        scale.animateTo(1f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 260f))
-        alpha.animateTo(1f, animationSpec = tween(550))
-        delay(950)
+        scale.animateTo(1f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 240f))
+        alpha.animateTo(1f, animationSpec = tween(520))
+        delay(1000)
         onFinished()
     }
 
-    GlassBackdrop {
+    Neo3DBackdrop {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding(),
+                .systemBarsPadding()
+                .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = 32.dp),
+            Neo3DCard(
+                cornerRadius = 38.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.88f)
+                    .widthIn(max = 360.dp)
+                    .scale(scale.value),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    // Ambient glowing halo behind logo
-                    Box(
-                        modifier = Modifier
-                            .size(146.dp)
-                            .scale(ringScale)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(Color(0x66FFD60A), Color(0x4A8B5CF6), Color.Transparent)
-                                )
-                            )
-                    )
-                    // Glass emblem container
-                    Box(
-                        modifier = Modifier
-                            .size(108.dp)
-                            .scale(scale.value)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(GlassPalette.Gold, GlassPalette.Rose)
-                                )
-                            )
-                            .padding(3.5.dp)
-                    ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 42.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    NeoOrbMedallion(progressSweep = arc, size = 156.dp) {
                         Image(
                             painter = painterResource(R.drawable.brand_logo),
-                            contentDescription = "PrernaReels Studio Logo",
+                            contentDescription = "PrernaReels Logo",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
+                                .padding(4.dp)
                                 .clip(CircleShape)
                         )
                     }
+                    Spacer(Modifier.height(26.dp))
+                    Text(
+                        "PrernaReels",
+                        color = NeoColors.TextPrimary,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp,
+                        modifier = Modifier.alpha(alpha.value),
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        "CREATOR STUDIO",
+                        color = NeoColors.Yellow,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 2.8.sp,
+                        modifier = Modifier.alpha(alpha.value),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Daily Post Studio · Create & Grow",
+                        color = NeoColors.TextMuted,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.alpha(alpha.value),
+                    )
+                    Spacer(Modifier.height(26.dp))
+                    NeoStepDots(total = 3, activeIndex = 0)
                 }
-
-                Spacer(Modifier.height(26.dp))
-
-                Text(
-                    text = "PrernaReels",
-                    color = Color.White,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
-                    modifier = Modifier.alpha(alpha.value.coerceAtLeast(if (started) 0.35f else 0f)),
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "DAILY INSTAGRAM POST STUDIO",
-                    color = GlassPalette.Gold,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.2.sp,
-                    modifier = Modifier.alpha(alpha.value),
-                )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = "Create · Brand · Schedule · Grow",
-                    color = GlassPalette.TextMuted,
-                    fontSize = 13.5.sp,
-                    modifier = Modifier.alpha(alpha.value),
-                )
-
-                Spacer(Modifier.height(40.dp))
-                LinearProgressIndicator(
-                    color = GlassPalette.Gold,
-                    trackColor = Color(0x286D28D9),
-                    modifier = Modifier
-                        .width(128.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .alpha(alpha.value),
-                )
             }
 
             Text(
-                text = "v$APP_VERSION · Native Android Studio",
-                color = Color(0x66FFFFFF),
+                "v$APP_VERSION · Native Android Studio",
+                color = Color(0x88A799C2),
                 fontSize = 11.sp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 26.dp)
+                    .padding(bottom = 12.dp)
                     .alpha(alpha.value),
             )
         }
@@ -205,7 +181,8 @@ fun OnboardingSetupScreen(
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
 
-    var step by remember { mutableIntStateOf(0) } // 0=IG Link, 1=Logo & Corner, 2=Style & Goal
+    var topMode by remember { mutableIntStateOf(0) } // 0 = My Page, 1 = Quick Demo
+    var step by remember { mutableIntStateOf(0) } // 0 = IG Link, 1 = Logo & Corner, 2 = Style & Goal
     var rawLink by remember { mutableStateOf(existingAccount?.handle ?: "") }
     var displayName by remember { mutableStateOf(existingAccount?.displayName ?: "") }
     var nicheId by remember { mutableStateOf("shayari") }
@@ -235,12 +212,11 @@ fun OnboardingSetupScreen(
         }
     }
 
-    // Proper Back Press inside Onboarding!
     BackHandler {
         when {
             step > 0 -> step -= 1
             canCancel -> onCancel()
-            else -> Toast.makeText(ctx, "Finish setup or tap Skip to continue", Toast.LENGTH_SHORT).show()
+            else -> Toast.makeText(ctx, "Tap the → arrow or switch to Demo to continue", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -273,593 +249,434 @@ fun OnboardingSetupScreen(
         onComplete(newAcc)
     }
 
-    GlassBackdrop {
-        Column(
+    val pickedBmp = remember(customLogoPath) {
+        if (customLogoPath.isNotBlank() && File(customLogoPath).exists()) {
+            runCatching { BitmapFactory.decodeFile(customLogoPath) }.getOrNull()
+        } else null
+    }
+
+    Neo3DBackdrop {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            // Top bar with Back / Step indicator / Skip
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                if (step > 0 || canCancel) {
-                    IconButton(
-                        onClick = { if (step > 0) step -= 1 else onCancel() },
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x1CFFFFFF))
-                            .border(1.dp, GlassPalette.GlassBorder, CircleShape)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            "Back",
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                } else {
-                    Spacer(Modifier.size(40.dp))
-                }
-
-                // Step progress dots
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    repeat(3) { i ->
-                        val active = i == step
-                        val done = i < step
+                // Top Back / Skip strip
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (step > 0 || canCancel) {
                         Box(
                             modifier = Modifier
-                                .height(6.dp)
-                                .width(if (active) 28.dp else 10.dp)
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(
-                                    when {
-                                        active -> GlassPalette.Gold
-                                        done -> Color(0xAA34C78A)
-                                        else -> Color(0x33FFFFFF)
-                                    }
-                                )
-                        )
+                                .size(40.dp)
+                                .neoRaised(cornerRadius = 20.dp, shadowBlur = 10.dp, offset = 3.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1A112C))
+                                .border(1.dp, Color(0x448B5CF6), CircleShape)
+                                .clickable { if (step > 0) step -= 1 else onCancel() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = NeoColors.Yellow, modifier = Modifier.size(18.dp))
+                        }
+                    } else {
+                        Spacer(Modifier.size(40.dp))
                     }
-                }
-
-                TextButton(
-                    onClick = {
+                    TextButton(onClick = {
                         if (canCancel) onCancel()
                         else finishWithAccount("@prernareels", "प्रेरणा रील्स", skipDemo = true)
+                    }) {
+                        Text(if (canCancel) "Close" else "Skip", color = NeoColors.TextMuted, fontWeight = FontWeight.SemiBold)
                     }
-                ) {
-                    Text(
-                        if (canCancel) "Close" else "Skip",
-                        color = GlassPalette.TextMuted,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                 }
-            }
 
-            Spacer(Modifier.height(14.dp))
-
-            // Animated Step Body
-            AnimatedContent(
-                targetState = step,
-                transitionSpec = {
-                    if (targetState > initialState) {
-                        (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
-                            (slideOutHorizontally { -it / 3 } + fadeOut())
-                    } else {
-                        (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith
-                            (slideOutHorizontally { it / 3 } + fadeOut())
-                    }
-                },
-                label = "onboardingStep",
-                modifier = Modifier.weight(1f),
-            ) { s ->
-                Column(
+                // Iconic Floating 3D Soft-UI Card matching reference design!
+                Neo3DCard(
+                    cornerRadius = 36.dp,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
+                        .fillMaxWidth()
+                        .widthIn(max = 400.dp)
+                        .weight(1f, fill = false),
                 ) {
-                    when (s) {
-                        0 -> { // STEP 1 — INSTAGRAM PAGE LINK & NICHE
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(
-                                        Brush.linearGradient(listOf(Color(0x4DFFCD00), Color(0x448B5CF6)))
-                                    )
-                                    .border(1.dp, GlassPalette.GlassBorder, RoundedCornerShape(18.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Default.Link, null, tint = GlassPalette.Gold, modifier = Modifier.size(28.dp))
-                            }
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                "Connect your\nInstagram Page",
-                                color = Color.White,
-                                fontSize = 28.sp,
-                                lineHeight = 33.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Paste your Instagram profile link or @username. Every generated post, watermark & hashtag will match your page.",
-                                color = GlassPalette.TextMuted,
-                                fontSize = 13.5.sp,
-                                lineHeight = 19.sp,
-                            )
-                            Spacer(Modifier.height(20.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 22.dp, vertical = 26.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        // Top Recessed Segmented Toggle ("My Page" | "Demo")
+                        NeoSegmentedToggle(
+                            leftLabel = "My Page",
+                            rightLabel = "Demo",
+                            selectedIndex = topMode,
+                            onSelect = { idx ->
+                                topMode = idx
+                                if (idx == 1) {
+                                    rawLink = "https://www.instagram.com/prernareels"
+                                    displayName = "प्रेरणा रील्स"
+                                    nicheId = "shayari"
+                                    step = 0
+                                }
+                            },
+                        )
 
-                            GlassCard(strong = true, radius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    OutlinedTextField(
-                                        value = rawLink,
-                                        onValueChange = { rawLink = it },
-                                        label = { Text("Instagram Link or @handle") },
-                                        placeholder = { Text("instagram.com/yourpage") },
-                                        leadingIcon = { Icon(Icons.Default.AlternateEmail, null, tint = GlassPalette.Gold) },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                                        colors = glassTextFieldColors(),
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    if (parsedHandle.isNotBlank()) {
+                        Spacer(Modifier.height(22.dp))
+
+                        // Centerpiece 3D Concave Ring + Orb Medallion
+                        NeoOrbMedallion(
+                            progressSweep = (step + 1) / 3f,
+                            size = 132.dp,
+                            onClick = {
+                                if (step == 1) {
+                                    onExternalPickerOpen(true)
+                                    logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }
+                            },
+                        ) {
+                            when {
+                                step == 1 && pickedBmp != null -> Image(
+                                    pickedBmp.asImageBitmap(),
+                                    "Logo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().padding(4.dp).clip(CircleShape),
+                                )
+                                step == 1 -> Image(
+                                    painterResource(R.drawable.brand_logo),
+                                    "Logo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().padding(4.dp).clip(CircleShape),
+                                )
+                                step == 2 -> Icon(Icons.Default.AutoAwesome, null, tint = NeoColors.Yellow, modifier = Modifier.size(40.dp))
+                                else -> Icon(Icons.Default.AlternateEmail, null, tint = NeoColors.Yellow, modifier = Modifier.size(42.dp))
+                            }
+                        }
+
+                        Spacer(Modifier.height(18.dp))
+
+                        AnimatedContent(
+                            targetState = step,
+                            transitionSpec = {
+                                if (targetState > initialState) {
+                                    (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
+                                        (slideOutHorizontally { -it / 3 } + fadeOut())
+                                } else {
+                                    (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith
+                                        (slideOutHorizontally { it / 3 } + fadeOut())
+                                }
+                            },
+                            label = "neoOnboardStep",
+                        ) { s ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                when (s) {
+                                    0 -> { // STEP 1 — INSTAGRAM PAGE LINK
+                                        Text(
+                                            if (topMode == 1) "Ready for Demo" else "Connect your page",
+                                            color = NeoColors.TextPrimary,
+                                            fontSize = 24.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            "Paste your Instagram link or @handle",
+                                            color = NeoColors.TextMuted,
+                                            fontSize = 12.5.sp,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        Spacer(Modifier.height(20.dp))
+
+                                        // Sunken 3D Pill Input mirroring the reference Email field
+                                        NeoSunkenTextField(
+                                            value = rawLink,
+                                            onValueChange = { rawLink = it },
+                                            label = "Instagram Link or @handle",
+                                            placeholder = "instagram.com/yourpage",
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Link, null, tint = NeoColors.Purple, modifier = Modifier.size(20.dp))
+                                            },
+                                            imeAction = ImeAction.Next,
+                                        )
+                                        if (parsedHandle.isNotBlank()) {
+                                            Spacer(Modifier.height(8.dp))
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(99.dp))
+                                                    .background(Color(0x2834C78A))
+                                                    .border(1.dp, Color(0x6634C78A), RoundedCornerShape(99.dp))
+                                                    .padding(horizontal = 11.dp, vertical = 4.dp),
+                                            ) {
+                                                Icon(Icons.Default.CheckCircle, null, tint = GlassPalette.Emerald, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(5.dp))
+                                                Text("Detected: $parsedHandle", color = GlassPalette.Emerald, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        Spacer(Modifier.height(12.dp))
+                                        NeoSunkenTextField(
+                                            value = displayName,
+                                            onValueChange = { displayName = it },
+                                            label = "Display Name (Optional)",
+                                            placeholder = "e.g. प्रेरणा रील्स",
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Badge, null, tint = NeoColors.Yellow, modifier = Modifier.size(19.dp))
+                                            },
+                                            imeAction = ImeAction.Done,
+                                            onDone = { focus.clearFocus() },
+                                        )
+                                        Spacer(Modifier.height(14.dp))
                                         Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(99.dp))
-                                                .background(Color(0x2834C78A))
-                                                .border(1.dp, Color(0x6634C78A), RoundedCornerShape(99.dp))
-                                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                                         ) {
-                                            Icon(Icons.Default.CheckCircle, null, tint = GlassPalette.Emerald, modifier = Modifier.size(15.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                "Page detected: $parsedHandle",
-                                                color = GlassPalette.Emerald,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
+                                            kNiches.forEach { n ->
+                                                FilterChip(
+                                                    selected = nicheId == n.id,
+                                                    onClick = { nicheId = n.id },
+                                                    colors = glassChipColors(),
+                                                    label = { Text(n.title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                                )
+                                            }
                                         }
                                     }
-                                    OutlinedTextField(
-                                        value = displayName,
-                                        onValueChange = { displayName = it },
-                                        label = { Text("Page Display Name (Optional)") },
-                                        placeholder = { Text("e.g. प्रेरणा रील्स") },
-                                        leadingIcon = { Icon(Icons.Default.Badge, null, tint = GlassPalette.TextMuted) },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-                                        colors = glassTextFieldColors(),
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-                            }
 
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                "SELECT YOUR PAGE NICHE",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.6.sp,
-                                color = GlassPalette.TextMuted,
-                                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                kNiches.chunked(2).forEach { pair ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        pair.forEach { n ->
-                                            val sel = nicheId == n.id
-                                            GlassCard(
-                                                strong = sel,
-                                                radius = 16.dp,
-                                                onClick = { nicheId = n.id },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .then(
-                                                        if (sel) Modifier.border(
-                                                            1.5.dp,
-                                                            GlassPalette.Gold,
-                                                            RoundedCornerShape(16.dp)
-                                                        ) else Modifier
-                                                    ),
+                                    1 -> { // STEP 2 — LOGO & CORNER PLACEMENT
+                                        Text(
+                                            "Your Brand Logo",
+                                            color = NeoColors.TextPrimary,
+                                            fontSize = 24.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            "Tap the 3D orb or button to upload logo",
+                                            color = NeoColors.TextMuted,
+                                            fontSize = 12.5.sp,
+                                        )
+                                        Spacer(Modifier.height(16.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Button(
+                                                onClick = {
+                                                    onExternalPickerOpen(true)
+                                                    logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = NeoColors.Purple, contentColor = Color.White),
+                                                shape = RoundedCornerShape(16.dp),
+                                                modifier = Modifier.weight(1f).height(46.dp),
                                             ) {
-                                                Column(Modifier.padding(12.dp)) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                    ) {
-                                                        Text(
-                                                            n.title,
-                                                            color = if (sel) GlassPalette.Gold else Color.White,
-                                                            fontSize = 13.5.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                        )
-                                                        if (sel) {
-                                                            Icon(Icons.Default.CheckCircle, null, tint = GlassPalette.Gold, modifier = Modifier.size(16.dp))
-                                                        }
-                                                    }
-                                                    Spacer(Modifier.height(2.dp))
-                                                    Text(n.subtitle, color = GlassPalette.TextMuted, fontSize = 11.sp)
+                                                Icon(Icons.Default.Upload, null, modifier = Modifier.size(17.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("Upload Logo", fontWeight = FontWeight.Bold)
+                                            }
+                                            if (customLogoPath.isNotBlank()) {
+                                                OutlinedButton(
+                                                    onClick = { customLogoPath = "" },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    modifier = Modifier.height(46.dp),
+                                                ) {
+                                                    Text("Reset", color = NeoColors.Yellow)
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.height(14.dp))
+                                        Text(
+                                            "CORNER POSITION",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.6.sp,
+                                            color = NeoColors.TextMuted,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        ) {
+                                            LogoPosition.entries.forEach { pos ->
+                                                FilterChip(
+                                                    selected = logoPos == pos,
+                                                    onClick = { logoPos = pos },
+                                                    colors = glassChipColors(),
+                                                    label = { Text(pos.label, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    2 -> { // STEP 3 — FEED STYLE & DAILY GOAL
+                                        Text(
+                                            "Pick Your Look",
+                                            color = NeoColors.TextPrimary,
+                                            fontSize = 24.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            "Consistent posts grow ${parsedHandle.ifBlank { "@yourpage" }} faster",
+                                            color = NeoColors.TextMuted,
+                                            fontSize = 12.5.sp,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        Spacer(Modifier.height(14.dp))
+                                        Row(
+                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            kTemplates.forEach { tpl ->
+                                                val sel = templateId == tpl.id
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    modifier = Modifier
+                                                        .width(86.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(if (sel) Color(0x33FFD60A) else Color(0x284C1D95))
+                                                        .border(if (sel) 2.dp else 1.dp, if (sel) NeoColors.Yellow else Color(0x338B5CF6), RoundedCornerShape(14.dp))
+                                                        .clickable { templateId = tpl.id }
+                                                        .padding(6.dp),
+                                                ) {
+                                                    Image(
+                                                        painter = painterResource(tpl.drawableRes),
+                                                        contentDescription = tpl.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.size(68.dp).clip(RoundedCornerShape(9.dp)),
+                                                    )
+                                                    Spacer(Modifier.height(4.dp))
+                                                    Text(
+                                                        tpl.name,
+                                                        color = if (sel) NeoColors.Yellow else Color.White,
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.height(14.dp))
+                                        Text(
+                                            "DAILY POST GOAL",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.6.sp,
+                                            color = NeoColors.TextMuted,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                        ) {
+                                            listOf(1, 2, 4, 6, 10).forEach { c ->
+                                                val sel = dailyCount == c
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .then(if (sel) Modifier.neoRaised(14.dp, 8.dp, 3.dp, Color(0x44FFD60A)) else Modifier)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(if (sel) NeoColors.Yellow else Color(0x224C1D95))
+                                                        .border(1.dp, if (sel) NeoColors.Yellow else Color(0x448B5CF6), RoundedCornerShape(14.dp))
+                                                        .clickable { dailyCount = c },
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(
+                                                        "$c",
+                                                        color = if (sel) Color(0xFF0A0612) else Color.White,
+                                                        fontSize = 15.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                    )
                                                 }
                                             }
                                         }
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(14.dp))
-                            TextButton(
-                                onClick = {
-                                    rawLink = "https://www.instagram.com/prernareels"
-                                    displayName = "प्रेरणा रील्स"
-                                    nicheId = "shayari"
-                                    Toast.makeText(ctx, "@prernareels filled ✓", Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier.align(Alignment.CenterHorizontally),
-                            ) {
-                                Icon(Icons.Default.AutoAwesome, null, tint = GlassPalette.Gold, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Quick fill @prernareels", color = GlassPalette.Gold, fontWeight = FontWeight.SemiBold)
-                            }
                         }
 
-                        1 -> { // STEP 2 — LOGO & CORNER PLACEMENT
-                            Text(
-                                "Brand every post\nwith your Logo",
-                                color = Color.White,
-                                fontSize = 27.sp,
-                                lineHeight = 32.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "Upload your page logo or use our starter emblem. Pick which corner it sits on.",
-                                color = GlassPalette.TextMuted,
-                                fontSize = 13.5.sp,
-                                lineHeight = 19.sp,
-                            )
-                            Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(22.dp))
+                        NeoStepDots(total = 3, activeIndex = step)
+                        Spacer(Modifier.height(20.dp))
 
-                            // Live miniature corner preview
-                            val previewBmp = remember(customLogoPath) {
-                                if (customLogoPath.isNotBlank() && File(customLogoPath).exists()) {
-                                    runCatching { BitmapFactory.decodeFile(customLogoPath) }.getOrNull()
-                                } else null
-                            }
-                            val logoAlignment = when (logoPos) {
-                                LogoPosition.TOP_RIGHT -> Alignment.TopEnd
-                                LogoPosition.TOP_LEFT -> Alignment.TopStart
-                                LogoPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
-                                LogoPosition.BOTTOM_LEFT -> Alignment.BottomStart
-                            }
-                            GlassCard(strong = true, radius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(210.dp)
-                                        .padding(12.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                ) {
-                                    Image(
-                                        painter = painterResource(templateById(templateId).drawableRes),
-                                        contentDescription = "Preview",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(Color(0x28000000))
-                                    )
-                                    Text(
-                                        "“वक्त बदलता है,\nकहानी ज़रूर बनेगी।”",
-                                        color = if (templateById(templateId).isDark) Color.White else Color(0xFF2B211E),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.align(Alignment.Center),
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .align(logoAlignment)
-                                            .padding(12.dp)
-                                            .size(44.dp)
-                                            .border(2.dp, GlassPalette.Gold, CircleShape)
-                                            .padding(2.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFFFFD60A)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (previewBmp != null) {
-                                            Image(
-                                                previewBmp.asImageBitmap(),
-                                                "Logo",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                        } else {
-                                            Image(
-                                                painterResource(R.drawable.brand_logo),
-                                                "Logo",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
+                        // Iconic Floating 3D Circular Arrow Button at bottom center!
+                        NeoCircleArrowButton(
+                            icon = if (step < 2) Icons.AutoMirrored.Filled.ArrowForward else Icons.Default.Check,
+                            contentDescription = if (step < 2) "Next" else "Finish Setup",
+                            onClick = {
+                                focus.clearFocus()
+                                when (step) {
+                                    0 -> {
+                                        if (parsedHandle.isBlank()) {
+                                            Toast.makeText(ctx, "Enter your Instagram link or tap Demo", Toast.LENGTH_SHORT).show()
+                                            return@NeoCircleArrowButton
                                         }
+                                        step = 1
                                     }
-                                    Text(
-                                        parsedHandle.ifBlank { "@yourpage" },
-                                        color = if (templateById(templateId).isDark) Color(0xFFEFE7DA) else Color(0xFF3A2C27),
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .padding(bottom = 10.dp)
-                                            .clip(RoundedCornerShape(99.dp))
-                                            .background(if (templateById(templateId).isDark) Color(0x44000000) else Color(0xBBFFFFFF))
-                                            .padding(horizontal = 10.dp, vertical = 2.dp),
-                                    )
+                                    1 -> step = 2
+                                    2 -> finishWithAccount(parsedHandle, cleanDisplayName)
                                 }
-                            }
-
-                            Spacer(Modifier.height(14.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(
-                                    onClick = {
-                                        onExternalPickerOpen(true)
-                                        logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = GlassPalette.Gold,
-                                        contentColor = Color(0xFF0A0710),
-                                    ),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.weight(1f).height(48.dp),
-                                ) {
-                                    Icon(Icons.Default.Upload, null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(7.dp))
-                                    Text("Upload Logo", fontWeight = FontWeight.Bold)
-                                }
-                                if (customLogoPath.isNotBlank()) {
-                                    OutlinedButton(
-                                        onClick = { customLogoPath = "" },
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.height(48.dp),
-                                    ) {
-                                        Text("Reset", color = Color.White)
-                                    }
-                                }
-                            }
-
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                "LOGO CORNER POSITION",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.6.sp,
-                                color = GlassPalette.TextMuted,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                LogoPosition.entries.forEach { pos ->
-                                    val sel = logoPos == pos
-                                    FilterChip(
-                                        selected = sel,
-                                        onClick = { logoPos = pos },
-                                        colors = glassChipColors(),
-                                        label = { Text(pos.label, fontWeight = FontWeight.Bold, fontSize = 12.5.sp) },
-                                    )
-                                }
-                            }
-                        }
-
-                        2 -> { // STEP 3 — THEME STYLE & DAILY GOAL
-                            Text(
-                                "Pick your look &\ndaily post goal",
-                                color = Color.White,
-                                fontSize = 27.sp,
-                                lineHeight = 32.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "Consistent feed design grows followers faster. You can switch anytime inside the app.",
-                                color = GlassPalette.TextMuted,
-                                fontSize = 13.5.sp,
-                                lineHeight = 19.sp,
-                            )
-                            Spacer(Modifier.height(16.dp))
-
-                            Text(
-                                "SIGNATURE FEED STYLE",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.6.sp,
-                                color = GlassPalette.TextMuted,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                kTemplates.forEach { tpl ->
-                                    val sel = templateId == tpl.id
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier
-                                            .width(102.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(if (sel) Color(0x36FFD60A) else Color(0x18FFFFFF))
-                                            .border(
-                                                if (sel) 2.dp else 1.dp,
-                                                if (sel) GlassPalette.Gold else Color(0x2E8B5CF6),
-                                                RoundedCornerShape(16.dp),
-                                            )
-                                            .clickable { templateId = tpl.id }
-                                            .padding(7.dp),
-                                    ) {
-                                        Box {
-                                            Image(
-                                                painter = painterResource(tpl.drawableRes),
-                                                contentDescription = tpl.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(86.dp)
-                                                    .clip(RoundedCornerShape(11.dp)),
-                                            )
-                                            if (sel) {
-                                                Icon(
-                                                    Icons.Default.CheckCircle,
-                                                    null,
-                                                    tint = GlassPalette.Gold,
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(4.dp)
-                                                        .size(20.dp)
-                                                        .background(Color(0xD90A0710), CircleShape),
-                                                )
-                                            }
-                                        }
-                                        Spacer(Modifier.height(6.dp))
-                                        Text(
-                                            tpl.name,
-                                            color = if (sel) GlassPalette.Gold else Color.White,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(Modifier.height(22.dp))
-                            Text(
-                                "DAILY AUTO-GENERATED POSTS",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.6.sp,
-                                color = GlassPalette.TextMuted,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                            GlassCard(strong = true, radius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        listOf(1, 2, 4, 6, 10).forEach { c ->
-                                            val sel = dailyCount == c
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .background(
-                                                        if (sel) GlassPalette.Gold else Color(0x284C1D95)
-                                                    )
-                                                    .border(
-                                                        1.dp,
-                                                        if (sel) GlassPalette.Gold else Color(0x2E8B5CF6),
-                                                        RoundedCornerShape(14.dp),
-                                                    )
-                                                    .clickable { dailyCount = c },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Text(
-                                                    "$c",
-                                                    color = if (sel) Color(0xFF0A0710) else Color.White,
-                                                    fontSize = 16.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Text(
-                                        if (dailyCount == 4) "Recommended: Morning (8:30 AM), Afternoon (1 PM), Evening (6:30 PM) & Night (9:30 PM)"
-                                        else "$dailyCount fresh posts ready every day with captions & hashtags.",
-                                        color = GlassPalette.TextMuted,
-                                        fontSize = 12.sp,
-                                        lineHeight = 17.sp,
-                                    )
-                                }
-                            }
-
-                            Spacer(Modifier.height(16.dp))
-                            GlassCard(radius = 16.dp, modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Default.Verified, null, tint = GlassPalette.Emerald, modifier = Modifier.size(20.dp))
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        "Ready for ${parsedHandle.ifBlank { "@prernareels" }} · $cleanDisplayName · $dailyCount/day",
-                                        color = Color.White,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
-                        }
+                            },
+                        )
                     }
-                    Spacer(Modifier.height(20.dp))
                 }
             }
+        }
+    }
+}
 
-            // Bottom Primary CTA Button
-            Button(
-                onClick = {
-                    focus.clearFocus()
-                    when (step) {
-                        0 -> {
-                            if (parsedHandle.isBlank()) {
-                                Toast.makeText(ctx, "Enter your Instagram link or @handle (or tap Skip)", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            step = 1
-                        }
-                        1 -> step = 2
-                        2 -> finishWithAccount(parsedHandle, cleanDisplayName)
+@Composable
+private fun NeoSunkenTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    leadingIcon: @Composable () -> Unit,
+    imeAction: ImeAction = ImeAction.Next,
+    onDone: () -> Unit = {},
+) {
+    NeoSunkenBox(
+        cornerRadius = 26.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leadingIcon()
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, color = NeoColors.TextMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(1.dp))
+                Box {
+                    if (value.isEmpty()) {
+                        Text(placeholder, color = Color(0x66A799C2), fontSize = 14.sp)
                     }
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = GlassPalette.Gold,
-                    contentColor = Color(0xFF0A0710),
-                ),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-            ) {
-                Text(
-                    when (step) {
-                        0 -> "Continue to Logo Setup"
-                        1 -> "Continue to Feed Style"
-                        else -> "Launch My Creator Studio"
-                    },
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 15.sp,
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    if (step < 2) Icons.AutoMirrored.Filled.ArrowForward else Icons.Default.AutoAwesome,
-                    null,
-                    modifier = Modifier.size(19.dp),
-                )
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = NeoColors.TextPrimary,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        cursorBrush = SolidColor(NeoColors.Yellow),
+                        keyboardOptions = KeyboardOptions(imeAction = imeAction),
+                        keyboardActions = KeyboardActions(onDone = { onDone() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -869,7 +686,7 @@ fun glassTextFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = Color.White,
     unfocusedTextColor = Color(0xFFEBE5DC),
     focusedBorderColor = GlassPalette.Gold,
-    unfocusedBorderColor = Color(0x36FFFFFF),
+    unfocusedBorderColor = Color(0x368B5CF6),
     focusedLabelColor = GlassPalette.Gold,
     unfocusedLabelColor = GlassPalette.TextMuted,
     cursorColor = GlassPalette.Gold,
@@ -881,8 +698,8 @@ fun glassTextFieldColors() = OutlinedTextFieldDefaults.colors(
 
 @Composable
 fun glassChipColors() = FilterChipDefaults.filterChipColors(
-    containerColor = Color(0x243B1B6E),
-    labelColor = Color(0xFFDCD5CC),
+    containerColor = Color(0x283B1B6E),
+    labelColor = Color(0xFFE6DFF2),
     selectedContainerColor = Color(0x40FFD60A),
     selectedLabelColor = GlassPalette.Gold,
     iconColor = GlassPalette.TextMuted,

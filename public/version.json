@@ -1,8 +1,8 @@
 {
-  "version": "5.2.0",
-  "minApkVersion": "5.2.0",
-  "apkVersion": "5.2.0",
-  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v5.2-AndroidStudio.apk",
+  "version": "5.3.0",
+  "minApkVersion": "5.3.0",
+  "apkVersion": "5.3.0",
+  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v5.3-AndroidStudio.apk",
   "updatedAt": "2026-12-23",
-  "notes": "v5.2 Yellow + Black + Purple Glassmorphism theme (#FFD60A / #06050A / #8B5CF6) across Splash Screen, Onboarding, Home, Hamburger Drawer, Editor, IG Grid, Archive & Biometric Lock."
+  "notes": "v5.3: 3D Soft-UI Neumorphic Login, Biometric Lock, Splash & Onboarding (Black #0A0612, Yellow #FFD60A, Purple #8B5CF6) + REAL Native In-App Updater (auto-check, live % download progress bar, Android PackageInstaller)."
 }

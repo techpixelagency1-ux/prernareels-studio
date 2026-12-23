@@ -55,7 +55,9 @@ import com.prernareels.studio.data.*
 import com.prernareels.studio.lock.NativeBiometricLockScreen
 import com.prernareels.studio.render.CardRenderer
 import com.prernareels.studio.ui.*
+import com.prernareels.studio.update.*
 import kotlinx.coroutines.launch
+import java.io.File
 import kotlin.concurrent.thread
 
 class MainActivity : FragmentActivity() {
@@ -208,6 +210,28 @@ private fun PrernaReelsNativeApp(
     var syncing by remember { mutableStateOf(false) }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
 
+    // In-App Updater state
+    var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+    var downloadLabel by remember { mutableStateOf("") }
+    var downloadedApk by remember { mutableStateOf<File?>(null) }
+    var updateError by remember { mutableStateOf("") }
+
+    // Silently check for updates on launch (once onboarding is finished)
+    LaunchedEffect(onboardingDone) {
+        if (!onboardingDone) return@LaunchedEffect
+        thread {
+            val res = InAppUpdater.checkForUpdate()
+            if (res is UpdateCheckResult.Available) {
+                (ctx as? FragmentActivity)?.runOnUiThread {
+                    availableUpdate = res.info
+                    updateError = ""
+                }
+            }
+        }
+    }
+
     fun updateActive(next: IgAccount) {
         accounts = accounts.map { if (it.id == next.id) next else it }
         repo.saveAccounts(accounts)
@@ -252,19 +276,32 @@ private fun PrernaReelsNativeApp(
         syncing = true
         thread {
             val added = repo.syncRemoteQuotes()
-            val upd = repo.checkUpdate()
+            val updRes = InAppUpdater.checkForUpdate()
             (ctx as? FragmentActivity)?.runOnUiThread {
                 syncing = false
-                if (upd != null) {
-                    Toast.makeText(ctx, "New update v${upd.first} available!", Toast.LENGTH_LONG).show()
-                    onExternalAction(true)
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(upd.second)))
-                } else {
-                    Toast.makeText(
-                        ctx,
-                        if (added > 0) "Synced $added new quotes ✓" else "Up to date (v$APP_VERSION)",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                when (updRes) {
+                    is UpdateCheckResult.Available -> {
+                        availableUpdate = updRes.info
+                        downloadedApk = null
+                        downloadProgress = 0f
+                        downloadLabel = ""
+                        updateError = ""
+                    }
+                    is UpdateCheckResult.UpToDate -> {
+                        Toast.makeText(
+                            ctx,
+                            if (added > 0) "Synced $added new quotes · Up to date (v$APP_VERSION)"
+                            else "Already on latest version (v$APP_VERSION) ✓",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    is UpdateCheckResult.Failed -> {
+                        Toast.makeText(
+                            ctx,
+                            "Update check failed: ${updRes.reason}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             }
         }
@@ -364,6 +401,7 @@ private fun PrernaReelsNativeApp(
             showCustomDialog -> showCustomDialog = false
             showAddPageDialog -> showAddPageDialog = false
             showLockDialog -> showLockDialog = false
+            availableUpdate != null && !downloadingUpdate -> availableUpdate = null
             tab == 0 && filterSlot != "All" -> filterSlot = "All"
             tab != 0 -> tab = 0
             else -> {
@@ -1280,6 +1318,143 @@ private fun PrernaReelsNativeApp(
                 ) { Text("Save", fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { showLockDialog = false }) { Text("Cancel", color = GlassPalette.TextMuted) } }
+        )
+    }
+
+    // Native In-App Update Dialog (downloads APK internally & launches Android PackageInstaller!)
+    availableUpdate?.let { info ->
+        val needsPerm = downloadedApk != null && !InAppUpdater.canInstallPackages(ctx)
+        AlertDialog(
+            onDismissRequest = { if (!downloadingUpdate) availableUpdate = null },
+            containerColor = Color(0xF7110A1E),
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.SystemUpdate, null, tint = GlassPalette.Gold, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Update Available", fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 17.sp)
+                        Text("v$APP_VERSION → v${info.version}", color = GlassPalette.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(info.notes, color = Color(0xFFE6DFF2), fontSize = 13.sp, lineHeight = 18.sp)
+                    if (downloadingUpdate) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (downloadProgress >= 0f) {
+                                LinearProgressIndicator(
+                                    progress = { downloadProgress },
+                                    color = GlassPalette.Gold,
+                                    trackColor = Color(0x338B5CF6),
+                                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(99.dp)),
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    color = GlassPalette.Gold,
+                                    trackColor = Color(0x338B5CF6),
+                                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(99.dp)),
+                                )
+                            }
+                            Text(downloadLabel.ifBlank { "Downloading inside app..." }, color = GlassPalette.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else if (downloadedApk != null) {
+                        Text(
+                            if (needsPerm) "Tap \"Allow Install\" once, then tap Install Update."
+                            else "Download complete ✓ Ready to install in-place!",
+                            color = if (needsPerm) GlassPalette.Gold else GlassPalette.Emerald,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (updateError.isNotBlank()) {
+                        Text(updateError, color = Color(0xFFF3887B), fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !downloadingUpdate,
+                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF0A0710)),
+                    onClick = {
+                        val readyFile = downloadedApk
+                        if (readyFile != null && readyFile.exists()) {
+                            if (!InAppUpdater.canInstallPackages(ctx)) {
+                                onExternalAction(true)
+                                InAppUpdater.openInstallPermissionSettings(ctx)
+                            } else {
+                                onExternalAction(true)
+                                val ok = InAppUpdater.launchInstaller(ctx, readyFile)
+                                if (!ok) {
+                                    updateError = "Could not open installer. Try Browser link."
+                                }
+                            }
+                            return@Button
+                        }
+
+                        downloadingUpdate = true
+                        downloadProgress = 0f
+                        downloadLabel = "Connecting..."
+                        updateError = ""
+                        thread {
+                            val res = InAppUpdater.downloadApk(ctx, info) { frac, dl, total ->
+                                (ctx as? FragmentActivity)?.runOnUiThread {
+                                    downloadProgress = frac
+                                    val dlMb = String.format("%.1f", dl / 1_048_576f)
+                                    downloadLabel = if (total > 0) {
+                                        val totMb = String.format("%.1f", total / 1_048_576f)
+                                        "Downloading ${(frac * 100).toInt()}% ($dlMb / $totMb MB)"
+                                    } else {
+                                        "Downloading $dlMb MB..."
+                                    }
+                                }
+                            }
+                            (ctx as? FragmentActivity)?.runOnUiThread {
+                                downloadingUpdate = false
+                                res.onSuccess { file ->
+                                    downloadedApk = file
+                                    downloadProgress = 1f
+                                    if (!InAppUpdater.canInstallPackages(ctx)) {
+                                        Toast.makeText(ctx, "Allow 'Install unknown apps' to finish update", Toast.LENGTH_LONG).show()
+                                        onExternalAction(true)
+                                        InAppUpdater.openInstallPermissionSettings(ctx)
+                                    } else {
+                                        onExternalAction(true)
+                                        InAppUpdater.launchInstaller(ctx, file)
+                                    }
+                                }.onFailure { err ->
+                                    updateError = err.localizedMessage ?: "Download failed"
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        when {
+                            downloadingUpdate -> "Downloading..."
+                            needsPerm -> "Allow Install"
+                            downloadedApk != null -> "Install Update"
+                            else -> "Update Now"
+                        },
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (updateError.isNotBlank()) {
+                        TextButton(onClick = {
+                            onExternalAction(true)
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)))
+                        }) { Text("Browser", color = GlassPalette.Gold) }
+                    }
+                    if (!downloadingUpdate) {
+                        TextButton(onClick = { availableUpdate = null }) {
+                            Text("Later", color = GlassPalette.TextMuted)
+                        }
+                    }
+                }
+            },
         )
     }
 }
