@@ -16,7 +16,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.random.Random
 
-const val APP_VERSION = "5.0.0"
+const val APP_VERSION = "5.1.0"
 const val LIVE_BASE_URL = "https://prernareels-studio.vercel.app"
 
 enum class LogoPosition(val label: String) {
@@ -346,7 +346,7 @@ class StudioRepository(private val ctx: Context) {
         if (conn.responseCode == 200) {
             val j = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val latest = j.optString("version", APP_VERSION)
-            val url = j.optString("apkUrl", "$LIVE_BASE_URL/PrernaReels-Studio-v5.0-AndroidStudio.apk")
+            val url = j.optString("apkUrl", "$LIVE_BASE_URL/PrernaReels-Studio-v5.1-AndroidStudio.apk")
             if (compareSemver(latest, APP_VERSION) > 0) Pair(latest, url) else null
         } else null
     }.getOrNull()
@@ -442,6 +442,10 @@ class StudioRepository(private val ctx: Context) {
         pinHash = prefs.getString("lock_pin_hash", "") ?: "",
         timeoutSec = prefs.getInt("lock_timeout", 0),
     )
+
+    fun isOnboardingDone(): Boolean = prefs.getBoolean("onboarding_done_v51", false)
+
+    fun setOnboardingDone(done: Boolean) = prefs.edit().putBoolean("onboarding_done_v51", done).apply()
 
     fun saveLock(c: LockConfig) {
         prefs.edit()
@@ -562,6 +566,23 @@ class StudioRepository(private val ctx: Context) {
             val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             sdf.timeZone = TimeZone.getTimeZone("Asia/Kolkata")
             return sdf.format(Date())
+        }
+
+        fun parseInstagramHandle(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isBlank()) return ""
+            var s = trimmed
+                .substringBefore("?")
+                .substringBefore("#")
+                .trimEnd('/')
+            if (s.contains("instagram.com/", ignoreCase = true)) {
+                s = s.substringAfter("instagram.com/").substringBefore("/")
+            } else if (s.contains("instagr.am/", ignoreCase = true)) {
+                s = s.substringAfter("instagr.am/").substringBefore("/")
+            }
+            s = s.replace("@", "").replace(Regex("[^a-zA-Z0-9._]"), "")
+            if (s.isBlank()) return ""
+            return "@${s.lowercase(Locale.ROOT)}"
         }
     }
 }

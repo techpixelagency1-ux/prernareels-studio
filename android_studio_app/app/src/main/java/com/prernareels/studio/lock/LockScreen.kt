@@ -30,6 +30,7 @@ import androidx.fragment.app.FragmentActivity
 import com.prernareels.studio.R
 import com.prernareels.studio.data.LockConfig
 import com.prernareels.studio.data.StudioRepository
+import com.prernareels.studio.ui.GlassBackdrop
 
 fun showBiometricPrompt(
     activity: FragmentActivity,
@@ -78,8 +79,7 @@ fun NativeBiometricLockScreen(
 ) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    val gold = Color(0xFFE4B653)
-    val obsidian = Color(0xFF12100E)
+    val gold = Color(0xFFF0C45F)
 
     LaunchedEffect(Unit) {
         if (lockConfig.biometric) {
@@ -87,10 +87,10 @@ fun NativeBiometricLockScreen(
         }
     }
 
+    GlassBackdrop {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(obsidian)
             .systemBarsPadding()
             .padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -215,5 +215,6 @@ fun NativeBiometricLockScreen(
                 Text("Unlock with Fingerprint", color = gold, fontWeight = FontWeight.Bold)
             }
         }
+    }
     }
 }

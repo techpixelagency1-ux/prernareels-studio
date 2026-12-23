@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,12 +23,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
+import androidx.compose.material.icons.automirrored.filled.Subject
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -60,6 +63,9 @@ fun EditorScreen(
     onExternalPickerOpen: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
+    // Handle Android Back press cleanly: return to Home studio instead of closing app!
+    BackHandler { onBack() }
+
     val ctx = LocalContext.current
     var draft by remember { mutableStateOf(initialPost) }
     var activeTool by remember { mutableIntStateOf(0) } // 0=Quote, 1=Design, 2=Logo, 3=Text, 4=Caption
@@ -70,7 +76,6 @@ fun EditorScreen(
         onPostChanged(next)
     }
 
-    // Native Android Photo Picker for Custom LOGO upload
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         onExternalPickerOpen(false)
         if (uri != null) {
@@ -84,7 +89,6 @@ fun EditorScreen(
         }
     }
 
-    // Native Android Photo Picker for Custom BACKGROUND photo
     val bgPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         onExternalPickerOpen(false)
         if (uri != null) {
@@ -107,129 +111,150 @@ fun EditorScreen(
         Toast.makeText(ctx, "Caption & hashtags copied ✓", Toast.LENGTH_SHORT).show()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF141210))
-            .systemBarsPadding()
-    ) {
-        // Native Editor Top Toolbar
-        Row(
+    GlassBackdrop {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxSize()
+                .systemBarsPadding()
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+            // Floating Glass Editor Top Toolbar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Brush.linearGradient(listOf(Color(0x28FFFFFF), Color(0x14FFFFFF))))
+                    .border(1.dp, GlassPalette.GlassBorder, RoundedCornerShape(20.dp))
+                    .height(50.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                }
+                Text(
+                    "Post Editor",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = {
+                    val nextQ = repo.pickReplacement(draft.quoteId, draft.category)
+                    if (nextQ != null) {
+                        val s = draft.captionStyleIdx + 1
+                        val seed = draft.hashtagSeed + 1
+                        update(
+                            draft.copy(
+                                quoteId = nextQ.id,
+                                category = nextQ.category,
+                                text = nextQ.text,
+                                caption = repo.generateCaption(nextQ.text, nextQ.category, s, currentAccount.handle),
+                                hashtags = repo.rotateTags(nextQ.category, currentAccount.handle, seed),
+                                captionStyleIdx = s,
+                                hashtagSeed = seed,
+                            )
+                        )
+                        Toast.makeText(ctx, "New quote, caption & tags ✓", Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Icon(Icons.Default.Refresh, "Regenerate", tint = GlassPalette.Gold)
+                }
+                IconButton(onClick = {
+                    onDelete()
+                    onBack()
+                }) {
+                    Icon(Icons.Default.DeleteOutline, "Delete", tint = Color(0xFFF0998D))
+                }
+                IconButton(onClick = {
+                    val hd = CardRenderer.render(ctx, draft, currentAccount, maxSize = 1080)
+                    val ok = CardRenderer.saveToGallery(ctx, hd, "prernareels_${System.currentTimeMillis()}")
+                    Toast.makeText(
+                        ctx,
+                        if (ok) "Saved HD PNG to Gallery ✓" else "Could not save image",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }) {
+                    Icon(Icons.Default.SaveAlt, "Save to Gallery", tint = Color.White)
+                }
+                Button(
+                    onClick = {
+                        copyCaption()
+                        onExternalPickerOpen(true)
+                        val hd = CardRenderer.render(ctx, draft, currentAccount, maxSize = 1080)
+                        val full = "${draft.caption.trim()}\n\n${draft.hashtags.trim()}".trim()
+                        CardRenderer.sharePost(ctx, hd, full, "prernareels_${System.currentTimeMillis()}")
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GlassPalette.Gold,
+                        contentColor = Color(0xFF141110),
+                    ),
+                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Icon(Icons.Default.Share, null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Post", fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp)
+                }
+                Spacer(Modifier.width(6.dp))
             }
-            Text(
-                "Editor",
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = {
-                val nextQ = repo.pickReplacement(draft.quoteId, draft.category)
-                if (nextQ != null) {
-                    val s = draft.captionStyleIdx + 1
-                    val seed = draft.hashtagSeed + 1
-                    update(
-                        draft.copy(
-                            quoteId = nextQ.id,
-                            category = nextQ.category,
-                            text = nextQ.text,
-                            caption = repo.generateCaption(nextQ.text, nextQ.category, s, currentAccount.handle),
-                            hashtags = repo.rotateTags(nextQ.category, currentAccount.handle, seed),
-                            captionStyleIdx = s,
-                            hashtagSeed = seed,
+
+            // Upper Live Canvas Stage
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.49f)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.dp, GlassPalette.GlassBorder, RoundedCornerShape(16.dp))
+                        .background(Color(0x33000000))
+                        .padding(4.dp)
+                ) {
+                    Image(
+                        bitmap = previewBmp.asImageBitmap(),
+                        contentDescription = "Live Post Preview",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                }
+            }
+
+            // Lower Dark Frosted Glass Tool Panel
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.51f)
+                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xEB1F1926), Color(0xF5131018))
                         )
                     )
-                    Toast.makeText(ctx, "New quote, caption & tags ✓", Toast.LENGTH_SHORT).show()
-                }
-            }) {
-                Icon(Icons.Default.Refresh, "Regenerate", tint = Color(0xFFE4B653))
-            }
-            IconButton(onClick = {
-                onDelete()
-                onBack()
-            }) {
-                Icon(Icons.Default.DeleteOutline, "Delete", tint = Color(0xFFF0998D))
-            }
-            IconButton(onClick = {
-                val hd = CardRenderer.render(ctx, draft, currentAccount, maxSize = 1080)
-                val ok = CardRenderer.saveToGallery(ctx, hd, "prernareels_${System.currentTimeMillis()}")
-                Toast.makeText(
-                    ctx,
-                    if (ok) "Saved HD PNG to Gallery (Pictures/PrernaReels) ✓" else "Could not save image",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }) {
-                Icon(Icons.Default.SaveAlt, "Save to Gallery", tint = Color.White)
-            }
-            Spacer(Modifier.width(2.dp))
-            Button(
-                onClick = {
-                    copyCaption()
-                    onExternalPickerOpen(true)
-                    val hd = CardRenderer.render(ctx, draft, currentAccount, maxSize = 1080)
-                    val full = "${draft.caption.trim()}\n\n${draft.hashtags.trim()}".trim()
-                    CardRenderer.sharePost(ctx, hd, full, "prernareels_${System.currentTimeMillis()}")
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE4B653), contentColor = Color(0xFF141210)),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.height(36.dp)
+                    .border(
+                        1.dp,
+                        GlassPalette.GlassBorder,
+                        RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+                    )
             ) {
-                Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("Post", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-            Spacer(Modifier.width(6.dp))
-        }
-
-        // Upper Live Canvas Stage (50% screen — real Canva/InShot feel!)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(0.50f)
-                .background(Color(0xFF1D1A17))
-                .padding(14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                bitmap = previewBmp.asImageBitmap(),
-                contentDescription = "Live Post Preview",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(8.dp))
-            )
-        }
-
-        // Lower Native Tabbed Tool Panel (50% screen)
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(0.50f),
-            color = Color(0xFFFCFAF6),
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        ) {
-            Column(Modifier.fillMaxSize()) {
                 val tabs = listOf(
                     Triple("Quote", Icons.Default.FormatQuote, 0),
                     Triple("Design", Icons.Default.Wallpaper, 1),
                     Triple("Logo", Icons.Default.Badge, 2),
                     Triple("Text", Icons.Default.TextFields, 3),
-                    Triple("Caption", Icons.Default.Subject, 4),
+                    Triple("Caption", Icons.AutoMirrored.Filled.Subject, 4),
                 )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFFF3EFE8))
-                        .padding(vertical = 6.dp),
+                        .background(Color(0x16FFFFFF))
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     tabs.forEach { (label, icon, idx) ->
@@ -237,17 +262,32 @@ fun EditorScreen(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (sel) Color(0xFF141210) else Color.Transparent)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (sel) Brush.linearGradient(
+                                        listOf(Color(0x40F0C45F), Color(0x22D2644F))
+                                    ) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                                )
+                                .border(
+                                    if (sel) 1.dp else 0.dp,
+                                    if (sel) Color(0x66F0C45F) else Color.Transparent,
+                                    RoundedCornerShape(14.dp),
+                                )
                                 .clickable { activeTool = idx }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 13.dp, vertical = 6.dp)
                         ) {
-                            Icon(icon, label, tint = if (sel) Color(0xFFE4B653) else Color(0xFF5A5147), modifier = Modifier.size(19.dp))
+                            Icon(
+                                icon,
+                                label,
+                                tint = if (sel) GlassPalette.Gold else Color(0xAAFFFFFF),
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 label,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (sel) Color.White else Color(0xFF5A5147)
+                                color = if (sel) GlassPalette.Gold else Color(0xAAFFFFFF),
                             )
                         }
                     }
@@ -268,6 +308,8 @@ fun EditorScreen(
                                 label = { Text("Hindi Quote / Shayari") },
                                 minLines = 3,
                                 maxLines = 5,
+                                colors = glassTextFieldColors(),
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             OutlinedTextField(
@@ -275,15 +317,18 @@ fun EditorScreen(
                                 onValueChange = { update(draft.copy(author = it)) },
                                 label = { Text("Author / Signature (Optional)") },
                                 singleLine = true,
+                                colors = glassTextFieldColors(),
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            Text("Canvas Ratio", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF6B6054))
+                            Text("CANVAS RATIO", fontWeight = FontWeight.Bold, fontSize = 10.5.sp, letterSpacing = 1.4.sp, color = GlassPalette.TextMuted)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CardFormat.entries.forEach { f ->
                                     FilterChip(
                                         selected = draft.formatId == f.id,
                                         onClick = { update(draft.copy(formatId = f.id)) },
-                                        label = { Text(f.label, fontWeight = FontWeight.Bold) },
+                                        colors = glassChipColors(),
+                                        label = { Text(f.label, fontWeight = FontWeight.Bold, fontSize = 12.sp) },
                                     )
                                 }
                             }
@@ -299,20 +344,27 @@ fun EditorScreen(
                                         onExternalPickerOpen(true)
                                         bgPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF141210)),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = GlassPalette.Gold,
+                                        contentColor = Color(0xFF141110),
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Icon(Icons.Default.PhotoLibrary, null, modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Upload Photo")
+                                    Text("Upload Photo", fontWeight = FontWeight.Bold)
                                 }
                                 if (draft.customBgPath.isNotBlank()) {
-                                    OutlinedButton(onClick = { update(draft.copy(customBgPath = "", bgDim = 0f)) }) {
-                                        Text("Remove")
+                                    OutlinedButton(
+                                        onClick = { update(draft.copy(customBgPath = "", bgDim = 0f)) },
+                                        shape = RoundedCornerShape(14.dp),
+                                    ) {
+                                        Text("Remove", color = Color.White)
                                     }
                                 }
                             }
-                            Text("Signature Templates", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF6B6054))
+                            Text("SIGNATURE TEMPLATES", fontWeight = FontWeight.Bold, fontSize = 10.5.sp, letterSpacing = 1.4.sp, color = GlassPalette.TextMuted)
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -322,27 +374,44 @@ fun EditorScreen(
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
-                                            .width(74.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .border(if (sel) 2.dp else 1.dp, if (sel) Color(0xFF141210) else Color(0x22000000), RoundedCornerShape(10.dp))
+                                            .width(78.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (sel) Color(0x30F0C45F) else Color(0x16FFFFFF))
+                                            .border(
+                                                if (sel) 2.dp else 1.dp,
+                                                if (sel) GlassPalette.Gold else Color(0x24FFFFFF),
+                                                RoundedCornerShape(12.dp),
+                                            )
                                             .clickable { update(draft.copy(templateId = tpl.id, customBgPath = "")) }
-                                            .padding(4.dp)
+                                            .padding(5.dp)
                                     ) {
                                         Image(
                                             painter = painterResource(tpl.drawableRes),
                                             contentDescription = tpl.name,
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.size(62.dp).clip(RoundedCornerShape(7.dp))
+                                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))
                                         )
-                                        Text(tpl.name, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            tpl.name,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (sel) GlassPalette.Gold else Color.White,
+                                            maxLines = 1,
+                                        )
                                     }
                                 }
                             }
-                            Text("Background Brightness / Overlay", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Background Brightness / Overlay", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = GlassPalette.TextPrimary)
                             Slider(
                                 value = draft.bgDim,
                                 onValueChange = { update(draft.copy(bgDim = it)) },
                                 valueRange = -0.55f..0.45f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = GlassPalette.Gold,
+                                    activeTrackColor = GlassPalette.Gold,
+                                    inactiveTrackColor = Color(0x33FFFFFF),
+                                ),
                             )
                         }
 
@@ -352,8 +421,15 @@ fun EditorScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text("Show Logo on Post", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Switch(checked = draft.showLogo, onCheckedChange = { update(draft.copy(showLogo = it)) })
+                                Text("Show Logo on Post", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
+                                Switch(
+                                    checked = draft.showLogo,
+                                    onCheckedChange = { update(draft.copy(showLogo = it)) },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color(0xFF141110),
+                                        checkedTrackColor = GlassPalette.Gold,
+                                    ),
+                                )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Button(
@@ -361,24 +437,31 @@ fun EditorScreen(
                                         onExternalPickerOpen(true)
                                         logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF141210)),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = GlassPalette.Gold,
+                                        contentColor = Color(0xFF141110),
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Icon(Icons.Default.Upload, null, modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Upload New Logo")
+                                    Text("Upload New Logo", fontWeight = FontWeight.Bold)
                                 }
                                 if (currentAccount.customLogoPath.isNotBlank()) {
-                                    OutlinedButton(onClick = {
-                                        currentAccount = currentAccount.copy(customLogoPath = "")
-                                        onAccountLogoChanged("")
-                                        Toast.makeText(ctx, "Reset to default PrernaReels logo", Toast.LENGTH_SHORT).show()
-                                    }) {
-                                        Text("Reset")
+                                    OutlinedButton(
+                                        onClick = {
+                                            currentAccount = currentAccount.copy(customLogoPath = "")
+                                            onAccountLogoChanged("")
+                                            Toast.makeText(ctx, "Reset to default logo", Toast.LENGTH_SHORT).show()
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                    ) {
+                                        Text("Reset", color = Color.White)
                                     }
                                 }
                             }
-                            Text("Logo Corner Position", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF6B6054))
+                            Text("LOGO CORNER POSITION", fontWeight = FontWeight.Bold, fontSize = 10.5.sp, letterSpacing = 1.4.sp, color = GlassPalette.TextMuted)
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -387,6 +470,7 @@ fun EditorScreen(
                                     FilterChip(
                                         selected = draft.logoPos == pos,
                                         onClick = { update(draft.copy(logoPos = pos)) },
+                                        colors = glassChipColors(),
                                         label = { Text(pos.label, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
                                     )
                                 }
@@ -396,35 +480,42 @@ fun EditorScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text("Shape:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6B6054))
+                                Text("Shape:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GlassPalette.TextMuted)
                                 LogoShape.entries.forEach { sh ->
                                     FilterChip(
                                         selected = draft.logoShape == sh,
                                         onClick = { update(draft.copy(logoShape = sh)) },
+                                        colors = glassChipColors(),
                                         label = { Text(sh.label, fontSize = 12.sp) },
                                     )
                                 }
                             }
-                            Text("Logo Size (${(draft.logoSize * 100).toInt()}%)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Logo Size (${(draft.logoSize * 100).toInt()}%)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                             Slider(
                                 value = draft.logoSize,
                                 onValueChange = { update(draft.copy(logoSize = it)) },
                                 valueRange = 0.6f..1.55f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = GlassPalette.Gold,
+                                    activeTrackColor = GlassPalette.Gold,
+                                    inactiveTrackColor = Color(0x33FFFFFF),
+                                ),
                             )
                         }
 
                         3 -> { // TEXT
-                            Text("Font Style", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF6B6054))
+                            Text("FONT STYLE", fontWeight = FontWeight.Bold, fontSize = 10.5.sp, letterSpacing = 1.4.sp, color = GlassPalette.TextMuted)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("serif" to "Serif", "serif_bold" to "Bold", "italic" to "Italic", "sans" to "Modern").forEach { (id, label) ->
                                     FilterChip(
                                         selected = draft.fontId == id,
                                         onClick = { update(draft.copy(fontId = id)) },
+                                        colors = glassChipColors(),
                                         label = { Text(label, fontSize = 12.sp) },
                                     )
                                 }
                             }
-                            Text("Text Color", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF6B6054))
+                            Text("TEXT COLOR", fontWeight = FontWeight.Bold, fontSize = 10.5.sp, letterSpacing = 1.4.sp, color = GlassPalette.TextMuted)
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -434,6 +525,7 @@ fun EditorScreen(
                                     FilterChip(
                                         selected = sel,
                                         onClick = { update(draft.copy(textColorInt = colorInt)) },
+                                        colors = glassChipColors(),
                                         label = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 if (colorInt != 0) {
@@ -442,7 +534,7 @@ fun EditorScreen(
                                                             .size(12.dp)
                                                             .clip(CircleShape)
                                                             .background(Color(colorInt))
-                                                            .border(1.dp, Color.Gray, CircleShape)
+                                                            .border(1.dp, Color(0x88FFFFFF), CircleShape)
                                                     )
                                                     Spacer(Modifier.width(5.dp))
                                                 }
@@ -452,25 +544,57 @@ fun EditorScreen(
                                     )
                                 }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Align:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6B6054))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            ) {
+                                Text("Align:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GlassPalette.TextMuted)
                                 IconToggleButton(checked = draft.align == "left", onCheckedChange = { update(draft.copy(align = "left")) }) {
-                                    Icon(Icons.AutoMirrored.Filled.FormatAlignLeft, "Left")
+                                    Icon(Icons.AutoMirrored.Filled.FormatAlignLeft, "Left", tint = if (draft.align == "left") GlassPalette.Gold else Color.White)
                                 }
                                 IconToggleButton(checked = draft.align == "center", onCheckedChange = { update(draft.copy(align = "center")) }) {
-                                    Icon(Icons.Default.FormatAlignCenter, "Center")
+                                    Icon(Icons.Default.FormatAlignCenter, "Center", tint = if (draft.align == "center") GlassPalette.Gold else Color.White)
                                 }
                                 IconToggleButton(checked = draft.align == "right", onCheckedChange = { update(draft.copy(align = "right")) }) {
-                                    Icon(Icons.AutoMirrored.Filled.FormatAlignRight, "Right")
+                                    Icon(Icons.AutoMirrored.Filled.FormatAlignRight, "Right", tint = if (draft.align == "right") GlassPalette.Gold else Color.White)
                                 }
-                                Spacer(Modifier.weight(1f))
-                                FilterChip(selected = draft.showQuoteMark, onClick = { update(draft.copy(showQuoteMark = !draft.showQuoteMark)) }, label = { Text("“ Quote") })
-                                FilterChip(selected = draft.showWatermark, onClick = { update(draft.copy(showWatermark = !draft.showWatermark)) }, label = { Text("@handle") })
+                                Spacer(Modifier.width(6.dp))
+                                FilterChip(
+                                    selected = draft.showQuoteMark,
+                                    onClick = { update(draft.copy(showQuoteMark = !draft.showQuoteMark)) },
+                                    colors = glassChipColors(),
+                                    label = { Text("“ Quote", fontSize = 11.5.sp) },
+                                )
+                                FilterChip(
+                                    selected = draft.showWatermark,
+                                    onClick = { update(draft.copy(showWatermark = !draft.showWatermark)) },
+                                    colors = glassChipColors(),
+                                    label = { Text("@handle", fontSize = 11.5.sp) },
+                                )
                             }
-                            Text("Text Size (${(draft.textSizeScale * 100).toInt()}%)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Slider(value = draft.textSizeScale, onValueChange = { update(draft.copy(textSizeScale = it)) }, valueRange = 0.7f..1.4f)
-                            Text("Line Spacing (${String.format("%.2f", draft.lineSpacing)}x)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Slider(value = draft.lineSpacing, onValueChange = { update(draft.copy(lineSpacing = it)) }, valueRange = 1.0f..1.8f)
+                            Text("Text Size (${(draft.textSizeScale * 100).toInt()}%)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Slider(
+                                value = draft.textSizeScale,
+                                onValueChange = { update(draft.copy(textSizeScale = it)) },
+                                valueRange = 0.7f..1.4f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = GlassPalette.Gold,
+                                    activeTrackColor = GlassPalette.Gold,
+                                    inactiveTrackColor = Color(0x33FFFFFF),
+                                ),
+                            )
+                            Text("Line Spacing (${String.format("%.2f", draft.lineSpacing)}x)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Slider(
+                                value = draft.lineSpacing,
+                                onValueChange = { update(draft.copy(lineSpacing = it)) },
+                                valueRange = 1.0f..1.8f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = GlassPalette.Gold,
+                                    activeTrackColor = GlassPalette.Gold,
+                                    inactiveTrackColor = Color(0x33FFFFFF),
+                                ),
+                            )
                         }
 
                         4 -> { // CAPTION & HASHTAGS
@@ -479,18 +603,18 @@ fun EditorScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Instagram Caption", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Instagram Caption", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
                                 Row {
                                     TextButton(onClick = {
                                         val s = (draft.captionStyleIdx + 1) % 4
                                         update(draft.copy(caption = repo.generateCaption(draft.text, draft.category, s, currentAccount.handle), captionStyleIdx = s))
                                     }) {
-                                        Icon(Icons.Default.Refresh, null, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Default.Refresh, null, tint = GlassPalette.Gold, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("New Caption")
+                                        Text("New Caption", color = GlassPalette.Gold, fontSize = 12.sp)
                                     }
                                     TextButton(onClick = { copyCaption() }) {
-                                        Text("Copy All")
+                                        Text("Copy All", color = GlassPalette.Emerald, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -498,6 +622,8 @@ fun EditorScreen(
                                 value = draft.caption,
                                 onValueChange = { update(draft.copy(caption = it)) },
                                 minLines = 3,
+                                colors = glassTextFieldColors(),
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Row(
@@ -505,21 +631,23 @@ fun EditorScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Hashtags", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Hashtags", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
                                 Row {
                                     TextButton(onClick = {
                                         val seed = draft.hashtagSeed + 1
                                         update(draft.copy(hashtags = repo.rotateTags(draft.category, currentAccount.handle, seed), hashtagSeed = seed))
-                                    }) { Text("New Tags") }
+                                    }) { Text("New Tags", color = GlassPalette.Gold, fontSize = 12.sp) }
                                     TextButton(onClick = {
                                         update(draft.copy(hashtags = repo.optimizeTags(draft.hashtags, draft.category, currentAccount.handle)))
-                                    }) { Text("Optimize") }
+                                    }) { Text("Optimize", color = GlassPalette.Emerald, fontSize = 12.sp) }
                                 }
                             }
                             OutlinedTextField(
                                 value = draft.hashtags,
                                 onValueChange = { update(draft.copy(hashtags = it)) },
                                 minLines = 2,
+                                colors = glassTextFieldColors(),
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }

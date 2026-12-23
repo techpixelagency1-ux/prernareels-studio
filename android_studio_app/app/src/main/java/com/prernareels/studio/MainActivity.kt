@@ -1,17 +1,23 @@
 package com.prernareels.studio
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +39,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -47,21 +54,24 @@ import androidx.fragment.app.FragmentActivity
 import com.prernareels.studio.data.*
 import com.prernareels.studio.lock.NativeBiometricLockScreen
 import com.prernareels.studio.render.CardRenderer
-import com.prernareels.studio.ui.EditorScreen
-import java.io.File
-import android.graphics.BitmapFactory
+import com.prernareels.studio.ui.*
+import kotlinx.coroutines.launch
 import kotlin.concurrent.thread
 
 class MainActivity : FragmentActivity() {
     private lateinit var repo: StudioRepository
     private var lockState by mutableStateOf(LockConfig())
     private var isLocked by mutableStateOf(false)
+    private var showSplash by mutableStateOf(true)
     private var backgroundTimestamp = 0L
     private var lastUnlockTimestamp = 0L
     private var suppressAutoLock = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
         repo = StudioRepository(applicationContext)
         lockState = repo.loadLock()
@@ -69,40 +79,60 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             MaterialTheme(
-                colorScheme = lightColorScheme(
-                    primary = Color(0xFF141210),
-                    secondary = Color(0xFFA6412F),
-                    background = Color(0xFFF4F1EB),
-                    surface = Color(0xFFFCFAF6),
+                colorScheme = darkColorScheme(
+                    primary = GlassPalette.Gold,
+                    onPrimary = Color(0xFF141110),
+                    secondary = GlassPalette.Rose,
+                    onSecondary = Color.White,
+                    background = GlassPalette.BgDeep,
+                    onBackground = GlassPalette.TextPrimary,
+                    surface = Color(0xFF1B1620),
+                    onSurface = GlassPalette.TextPrimary,
+                    surfaceVariant = Color(0xFF241E2B),
+                    onSurfaceVariant = GlassPalette.TextMuted,
                 )
             ) {
-                if (isLocked && lockState.enabled) {
-                    NativeBiometricLockScreen(
-                        activity = this,
-                        lockConfig = lockState,
-                        onUnlocked = {
-                            isLocked = false
-                            backgroundTimestamp = 0L
-                            lastUnlockTimestamp = System.currentTimeMillis()
-                        }
-                    )
-                } else {
-                    PrernaReelsNativeApp(
-                        repo = repo,
-                        lockConfig = lockState,
-                        onSaveLock = { next ->
-                            lockState = next
-                            repo.saveLock(next)
-                            backgroundTimestamp = 0L
-                            lastUnlockTimestamp = System.currentTimeMillis()
-                            if (!next.enabled) isLocked = false
-                        },
-                        onLockNow = { isLocked = true },
-                        onExternalAction = { active ->
-                            suppressAutoLock = active
-                            if (!active) backgroundTimestamp = 0L
-                        },
-                    )
+                val screenKey = when {
+                    showSplash -> "splash"
+                    isLocked && lockState.enabled -> "lock"
+                    else -> "app"
+                }
+
+                Crossfade(
+                    targetState = screenKey,
+                    animationSpec = tween(420),
+                    label = "rootCrossfade",
+                ) { key ->
+                    when (key) {
+                        "splash" -> AnimatedSplashScreen(
+                            onFinished = { showSplash = false }
+                        )
+                        "lock" -> NativeBiometricLockScreen(
+                            activity = this,
+                            lockConfig = lockState,
+                            onUnlocked = {
+                                isLocked = false
+                                backgroundTimestamp = 0L
+                                lastUnlockTimestamp = System.currentTimeMillis()
+                            }
+                        )
+                        else -> PrernaReelsNativeApp(
+                            repo = repo,
+                            lockConfig = lockState,
+                            onSaveLock = { next ->
+                                lockState = next
+                                repo.saveLock(next)
+                                backgroundTimestamp = 0L
+                                lastUnlockTimestamp = System.currentTimeMillis()
+                                if (!next.enabled) isLocked = false
+                            },
+                            onLockNow = { isLocked = true },
+                            onExternalAction = { active ->
+                                suppressAutoLock = active
+                                if (!active) backgroundTimestamp = 0L
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -141,12 +171,18 @@ private fun PrernaReelsNativeApp(
     onExternalAction: (Boolean) -> Unit,
 ) {
     val ctx = LocalContext.current
-    var tab by remember { mutableIntStateOf(0) } // 0=Home, 1=Templates, 2=Grid, 3=Pages
+    val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+
+    var onboardingDone by remember { mutableStateOf(repo.isOnboardingDone()) }
+    var showSetupWizard by remember { mutableStateOf(false) }
+
+    var tab by remember { mutableIntStateOf(0) } // 0=Home, 1=Styles, 2=IG Grid, 3=Pages
     var accounts by remember { mutableStateOf(repo.loadAccounts()) }
     var activeId by remember { mutableStateOf(repo.loadActiveAccountId(accounts)) }
     val active = accounts.firstOrNull { it.id == activeId } ?: accounts.first()
 
-    var batch by remember(activeId) {
+    var batch by remember(activeId, active.dailyCount) {
         val today = StudioRepository.todayIST()
         val saved = repo.loadPosts(activeId, "batch")
         val initial = if (saved.isNotEmpty() && active.lastAutoDate == today) {
@@ -165,10 +201,12 @@ private fun PrernaReelsNativeApp(
     var streak by remember(activeId) { mutableIntStateOf(repo.loadStreak(activeId)) }
     var editingPost by remember { mutableStateOf<PostItem?>(null) }
     var filterSlot by remember { mutableStateOf("All") }
+    var showArchiveSheet by remember { mutableStateOf(false) }
     var showCustomDialog by remember { mutableStateOf(false) }
     var showAddPageDialog by remember { mutableStateOf(false) }
     var showLockDialog by remember { mutableStateOf(false) }
     var syncing by remember { mutableStateOf(false) }
+    var lastBackPressMs by remember { mutableLongStateOf(0L) }
 
     fun updateActive(next: IgAccount) {
         accounts = accounts.map { if (it.id == next.id) next else it }
@@ -198,6 +236,37 @@ private fun PrernaReelsNativeApp(
             }
             streak = repo.recordPosted(active.id)
             Toast.makeText(ctx, "Posted ✓ · ${streak}d streak!", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun regenerateDay() {
+        val today = StudioRepository.todayIST()
+        val upd = active.copy(lastAutoDate = today)
+        updateActive(upd)
+        saveBatch(repo.buildDailyBatch(upd, upd.dailyCount))
+        Toast.makeText(ctx, "Generated ${upd.dailyCount} fresh posts ✓", Toast.LENGTH_SHORT).show()
+    }
+
+    fun syncQuotesAndUpdates() {
+        if (syncing) return
+        syncing = true
+        thread {
+            val added = repo.syncRemoteQuotes()
+            val upd = repo.checkUpdate()
+            (ctx as? FragmentActivity)?.runOnUiThread {
+                syncing = false
+                if (upd != null) {
+                    Toast.makeText(ctx, "New update v${upd.first} available!", Toast.LENGTH_LONG).show()
+                    onExternalAction(true)
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(upd.second)))
+                } else {
+                    Toast.makeText(
+                        ctx,
+                        if (added > 0) "Synced $added new quotes ✓" else "Up to date (v$APP_VERSION)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
         }
     }
 
@@ -236,7 +305,40 @@ private fun PrernaReelsNativeApp(
         }
     }
 
-    // Full-screen Canva-style Native Editor
+    // First-launch Instagram Page Setup Wizard (or re-opened from Menu/Pages)
+    if (!onboardingDone || showSetupWizard) {
+        OnboardingSetupScreen(
+            repo = repo,
+            existingAccount = if (showSetupWizard) active else null,
+            canCancel = onboardingDone && showSetupWizard,
+            onCancel = { showSetupWizard = false },
+            onExternalPickerOpen = onExternalAction,
+            onComplete = { setupAcc ->
+                val exists = accounts.any { it.id == setupAcc.id }
+                val today = StudioRepository.todayIST()
+                val readyAcc = setupAcc.copy(lastAutoDate = today)
+                accounts = if (exists) {
+                    accounts.map { if (it.id == readyAcc.id) readyAcc else it }
+                } else {
+                    accounts + readyAcc
+                }
+                repo.saveAccounts(accounts)
+                activeId = readyAcc.id
+                repo.saveActiveAccountId(readyAcc.id)
+                val freshBatch = repo.buildDailyBatch(readyAcc, readyAcc.dailyCount)
+                repo.savePosts(readyAcc.id, "batch", freshBatch)
+                batch = freshBatch
+                repo.setOnboardingDone(true)
+                onboardingDone = true
+                showSetupWizard = false
+                tab = 0
+                Toast.makeText(ctx, "Studio ready for ${readyAcc.handle} ✨", Toast.LENGTH_SHORT).show()
+            },
+        )
+        return
+    }
+
+    // Full-screen Glassmorphism Native Editor (has its own BackHandler!)
     editingPost?.let { post ->
         EditorScreen(
             initialPost = post,
@@ -254,521 +356,771 @@ private fun PrernaReelsNativeApp(
         return
     }
 
-    Scaffold(
-        containerColor = Color(0xFFF4F1EB),
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFFCFAF6)),
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { tab = 3 }
-                    ) {
-                        AccountAvatar(active, size = 34)
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                "PrernaReels",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF141210),
-                                lineHeight = 18.sp,
-                            )
-                            Text(
-                                "${active.handle} · ${batch.count { it.isPosted }}/${batch.size} posted",
-                                fontSize = 11.sp,
-                                color = Color(0xFF756B60),
-                                lineHeight = 13.sp,
-                            )
-                        }
-                    }
+    // Smart Android Back Press Navigation — NEVER accidentally closes the app!
+    BackHandler {
+        when {
+            drawerState.isOpen -> scope.launch { drawerState.close() }
+            showArchiveSheet -> showArchiveSheet = false
+            showCustomDialog -> showCustomDialog = false
+            showAddPageDialog -> showAddPageDialog = false
+            showLockDialog -> showLockDialog = false
+            tab == 0 && filterSlot != "All" -> filterSlot = "All"
+            tab != 0 -> tab = 0
+            else -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressMs < 2000L) {
+                    (ctx as? Activity)?.finish()
+                } else {
+                    lastBackPressMs = now
+                    Toast.makeText(ctx, "Press back again to exit", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val postedCount = batch.count { it.isPosted }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        scrimColor = Color(0x99000000),
+        drawerContent = {
+            GlassDrawerContent(
+                active = active,
+                batchCount = batch.size,
+                postedCount = postedCount,
+                streak = streak,
+                archiveCount = library.size,
+                lockConfig = lockConfig,
+                currentTab = tab,
+                onNavigate = { target ->
+                    tab = target
+                    scope.launch { drawerState.close() }
                 },
-                actions = {
-                    IconButton(onClick = {
-                        if (lockConfig.enabled) onLockNow() else showLockDialog = true
-                    }) {
-                        Icon(
-                            if (lockConfig.enabled) Icons.Default.VerifiedUser else Icons.Outlined.Shield,
-                            "App Lock",
-                            tint = if (lockConfig.enabled) Color(0xFF1F7A53) else Color(0xFF4A423A),
-                        )
-                    }
-                    IconButton(
-                        enabled = !syncing,
-                        onClick = {
-                            syncing = true
-                            thread {
-                                val added = repo.syncRemoteQuotes()
-                                val upd = repo.checkUpdate()
-                                (ctx as? FragmentActivity)?.runOnUiThread {
-                                    syncing = false
-                                    if (upd != null) {
-                                        Toast.makeText(ctx, "New update v${upd.first} available!", Toast.LENGTH_LONG).show()
-                                        onExternalAction(true)
-                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(upd.second)))
-                                    } else {
-                                        Toast.makeText(
-                                            ctx,
-                                            if (added > 0) "Synced $added new quotes ✓" else "Up to date (v$APP_VERSION)",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            }
-                        }
-                    ) {
-                        Icon(Icons.Default.Sync, "Sync / Update", tint = Color(0xFF4A423A))
-                    }
-                    IconButton(onClick = {
-                        saveBatch(repo.buildDailyBatch(active, active.dailyCount))
-                        Toast.makeText(ctx, "Generated ${active.dailyCount} fresh posts ✓", Toast.LENGTH_SHORT).show()
-                    }) {
-                        Icon(Icons.Default.AutoAwesome, "Regenerate Day", tint = Color(0xFFA6412F))
-                    }
+                onOpenArchive = {
+                    scope.launch { drawerState.close() }
+                    showArchiveSheet = true
+                },
+                onUploadLogo = {
+                    scope.launch { drawerState.close() }
+                    onExternalAction(true)
+                    logoPickerGlobal.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onOpenLock = {
+                    scope.launch { drawerState.close() }
+                    showLockDialog = true
+                },
+                onSync = {
+                    scope.launch { drawerState.close() }
+                    syncQuotesAndUpdates()
+                },
+                onRegenDay = {
+                    scope.launch { drawerState.close() }
+                    regenerateDay()
+                },
+                onAddPage = {
+                    scope.launch { drawerState.close() }
+                    showAddPageDialog = true
+                },
+                onOpenSetup = {
+                    scope.launch { drawerState.close() }
+                    showSetupWizard = true
+                },
+                onLockNow = {
+                    scope.launch { drawerState.close() }
+                    onLockNow()
                 },
             )
         },
-        floatingActionButton = {
-            if (tab == 0) {
-                FloatingActionButton(
-                    onClick = { showCustomDialog = true },
-                    containerColor = Color(0xFF141210),
-                    contentColor = Color(0xFFE4B653),
-                ) {
-                    Icon(Icons.Default.Add, "Create Post")
-                }
-            }
-        },
-        bottomBar = {
-            NavigationBar(containerColor = Color(0xFFFCFAF6)) {
-                NavigationBarItem(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    icon = { Icon(if (tab == 0) Icons.Default.Dashboard else Icons.Outlined.Dashboard, null) },
-                    label = { Text("Home") },
-                )
-                NavigationBarItem(
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                    icon = { Icon(if (tab == 1) Icons.Default.Style else Icons.Outlined.Style, null) },
-                    label = { Text("Templates") },
-                )
-                NavigationBarItem(
-                    selected = tab == 2,
-                    onClick = { tab = 2 },
-                    icon = { Icon(if (tab == 2) Icons.Default.GridOn else Icons.Outlined.GridOn, null) },
-                    label = { Text("IG Grid") },
-                )
-                NavigationBarItem(
-                    selected = tab == 3,
-                    onClick = { tab = 3 },
-                    icon = { Icon(if (tab == 3) Icons.Default.ManageAccounts else Icons.Outlined.ManageAccounts, null) },
-                    label = { Text("Pages") },
-                )
-            }
-        },
-    ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
-                0 -> { // HOME — Clean Native 2-Column Quote Studio Grid (ALL 4 posts visible at once!)
-                    val slots = listOf("All", "Morning", "Afternoon", "Evening", "Night", "Posted")
-                    val shown = when (filterSlot) {
-                        "All" -> batch
-                        "Posted" -> batch.filter { it.isPosted }
-                        else -> batch.filter { it.slotLabel.equals(filterSlot, ignoreCase = true) }
-                    }
-                    Column(Modifier.fillMaxSize()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GlassBackdrop {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Floating Glass Top App Bar with Hamburger Menu (☰)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0x2BFFFFFF), Color(0x13FFFFFF))
+                                )
+                            )
+                            .border(1.dp, GlassPalette.GlassBorder, RoundedCornerShape(22.dp))
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = { scope.launch { drawerState.open() } },
+                            modifier = Modifier.size(40.dp),
                         ) {
-                            slots.forEach { s ->
-                                FilterChip(
-                                    selected = filterSlot == s,
-                                    onClick = { filterSlot = s },
-                                    label = { Text(s, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) },
+                            Icon(Icons.Default.Menu, "Open Menu", tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { tab = 3 }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        ) {
+                            GlassAvatar(active, size = 34.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    active.displayName,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    lineHeight = 16.sp,
+                                )
+                                Text(
+                                    "${active.handle} · $postedCount/${batch.size} posted",
+                                    fontSize = 11.sp,
+                                    color = GlassPalette.Gold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    lineHeight = 13.sp,
                                 )
                             }
                         }
 
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 88.dp, top = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxSize(),
+                        IconButton(
+                            onClick = {
+                                if (lockConfig.enabled) onLockNow() else showLockDialog = true
+                            },
+                            modifier = Modifier.size(38.dp),
                         ) {
-                            itemsIndexed(shown, key = { _, p -> p.id }) { idx, post ->
-                                val thumb = remember(post, active.customLogoPath, active.handle) {
-                                    CardRenderer.render(ctx, post, active, maxSize = 460)
+                            Icon(
+                                if (lockConfig.enabled) Icons.Default.VerifiedUser else Icons.Outlined.Shield,
+                                "App Lock",
+                                tint = if (lockConfig.enabled) GlassPalette.Emerald else Color(0xDDFFFFFF),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { regenerateDay() },
+                            modifier = Modifier.size(38.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                "Regenerate Day",
+                                tint = GlassPalette.Gold,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    // Active Tab Body
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        when (tab) {
+                            0 -> { // HOME — Glassmorphic Daily Studio Grid
+                                val slots = listOf("All", "Morning", "Afternoon", "Evening", "Night", "Posted")
+                                val shown = when (filterSlot) {
+                                    "All" -> batch
+                                    "Posted" -> batch.filter { it.isPosted }
+                                    else -> batch.filter { it.slotLabel.equals(filterSlot, ignoreCase = true) }
                                 }
-                                Surface(
-                                    color = Color.White,
-                                    shape = RoundedCornerShape(14.dp),
-                                    shadowElevation = 2.dp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { editingPost = post },
-                                ) {
-                                    Column {
-                                        Box {
-                                            Image(
-                                                bitmap = thumb.asImageBitmap(),
-                                                contentDescription = post.text,
-                                                contentScale = ContentScale.Crop,
+                                Column(Modifier.fillMaxSize()) {
+                                    // Glass Daily Progress Hero Card
+                                    GlassCard(
+                                        strong = true,
+                                        radius = 20.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    ) {
+                                        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(
+                                                        "Today's Auto-Plan · $postedCount/${batch.size}",
+                                                        color = Color.White,
+                                                        fontSize = 14.5.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                    )
+                                                    Text(
+                                                        "${streak}d streak · ${templateById(active.lockedTemplateId).name} locked",
+                                                        color = GlassPalette.TextMuted,
+                                                        fontSize = 11.5.sp,
+                                                    )
+                                                }
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .background(GlassPalette.Gold)
+                                                            .clickable { regenerateDay() }
+                                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    ) {
+                                                        Text(
+                                                            "New ${active.dailyCount}",
+                                                            color = Color(0xFF141110),
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                        )
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(30.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(0x28FFFFFF))
+                                                            .border(1.dp, GlassPalette.GlassBorder, CircleShape)
+                                                            .clickable { showCustomDialog = true },
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Icon(Icons.Default.Add, "Custom Quote", tint = Color.White, modifier = Modifier.size(18.dp))
+                                                    }
+                                                }
+                                            }
+                                            Spacer(Modifier.height(9.dp))
+                                            val progress = if (batch.isEmpty()) 0f else postedCount.toFloat() / batch.size.toFloat()
+                                            LinearProgressIndicator(
+                                                progress = { progress },
+                                                color = GlassPalette.Gold,
+                                                trackColor = Color(0x26FFFFFF),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .aspectRatio(1f)
-                                                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                                                    .height(5.dp)
+                                                    .clip(RoundedCornerShape(99.dp)),
                                             )
-                                            if (post.slotTime.isNotBlank()) {
-                                                Text(
-                                                    post.slotTime,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color.White,
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopStart)
-                                                        .padding(6.dp)
-                                                        .background(Color(0xBB141210), RoundedCornerShape(99.dp))
-                                                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                            if (post.isPosted) {
-                                                Icon(
-                                                    Icons.Default.CheckCircle,
-                                                    "Posted",
-                                                    tint = Color(0xFF1F7A53),
-                                                    modifier = Modifier
-                                                        .align(Alignment.BottomEnd)
-                                                        .padding(6.dp)
-                                                        .background(Color.White, CircleShape)
-                                                        .size(20.dp)
-                                                )
+                                        }
+                                    }
+
+                                    // Glass Filter Chips
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    ) {
+                                        slots.forEach { s ->
+                                            FilterChip(
+                                                selected = filterSlot == s,
+                                                onClick = { filterSlot = s },
+                                                colors = glassChipColors(),
+                                                label = { Text(s, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                            )
+                                        }
+                                    }
+
+                                    if (shown.isEmpty()) {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize().padding(bottom = 96.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Icon(Icons.Outlined.AutoAwesome, null, tint = GlassPalette.Gold, modifier = Modifier.size(36.dp))
+                                                Spacer(Modifier.height(8.dp))
+                                                Text("No posts in \"$filterSlot\"", color = Color.White, fontWeight = FontWeight.Bold)
+                                                TextButton(onClick = { filterSlot = "All" }) {
+                                                    Text("Show All Posts", color = GlassPalette.Gold)
+                                                }
                                             }
                                         }
+                                    } else {
+                                        LazyVerticalGrid(
+                                            columns = GridCells.Fixed(2),
+                                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp, top = 4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) {
+                                            itemsIndexed(shown, key = { _, p -> p.id }) { idx, post ->
+                                                val thumb = remember(post, active.customLogoPath, active.handle) {
+                                                    CardRenderer.render(ctx, post, active, maxSize = 460)
+                                                }
+                                                GlassCard(
+                                                    radius = 18.dp,
+                                                    onClick = { editingPost = post },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    Box {
+                                                        Image(
+                                                            bitmap = thumb.asImageBitmap(),
+                                                            contentDescription = post.text,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .aspectRatio(1f)
+                                                                .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)),
+                                                        )
+                                                        if (post.slotTime.isNotBlank()) {
+                                                            Text(
+                                                                post.slotTime,
+                                                                fontSize = 9.5.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color.White,
+                                                                modifier = Modifier
+                                                                    .align(Alignment.TopStart)
+                                                                    .padding(6.dp)
+                                                                    .clip(RoundedCornerShape(99.dp))
+                                                                    .background(Color(0xB8141118))
+                                                                    .border(0.75.dp, Color(0x44FFFFFF), RoundedCornerShape(99.dp))
+                                                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                                            )
+                                                        }
+                                                        if (post.isPosted) {
+                                                            Icon(
+                                                                Icons.Default.CheckCircle,
+                                                                "Posted",
+                                                                tint = GlassPalette.Emerald,
+                                                                modifier = Modifier
+                                                                    .align(Alignment.BottomEnd)
+                                                                    .padding(6.dp)
+                                                                    .background(Color(0xDD121014), CircleShape)
+                                                                    .size(20.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 7.dp, vertical = 5.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                    ) {
+                                                        Text(
+                                                            post.slotLabel.ifBlank { "#${idx + 1}" },
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color.White,
+                                                            maxLines = 1,
+                                                        )
+                                                        Row {
+                                                            IconButton(
+                                                                modifier = Modifier.size(29.dp),
+                                                                onClick = {
+                                                                    val nq = repo.pickReplacement(post.quoteId, post.category) ?: return@IconButton
+                                                                    val s = post.captionStyleIdx + 1
+                                                                    val sd = post.hashtagSeed + 1
+                                                                    updatePost(
+                                                                        post.copy(
+                                                                            quoteId = nq.id,
+                                                                            category = nq.category,
+                                                                            text = nq.text,
+                                                                            caption = repo.generateCaption(nq.text, nq.category, s, active.handle),
+                                                                            hashtags = repo.rotateTags(nq.category, active.handle, sd),
+                                                                            captionStyleIdx = s,
+                                                                            hashtagSeed = sd,
+                                                                        )
+                                                                    )
+                                                                    Toast.makeText(ctx, "Regenerated ✓", Toast.LENGTH_SHORT).show()
+                                                                },
+                                                            ) {
+                                                                Icon(Icons.Default.Refresh, "Regenerate", modifier = Modifier.size(16.dp), tint = GlassPalette.Gold)
+                                                            }
+                                                            IconButton(
+                                                                modifier = Modifier.size(29.dp),
+                                                                onClick = {
+                                                                    val full = "${post.caption.trim()}\n\n${post.hashtags.trim()}".trim()
+                                                                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                                    cm.setPrimaryClip(ClipData.newPlainText("caption", full))
+                                                                    onExternalAction(true)
+                                                                    val hd = CardRenderer.render(ctx, post, active, maxSize = 1080)
+                                                                    CardRenderer.sharePost(ctx, hd, full, "prernareels_${System.currentTimeMillis()}")
+                                                                },
+                                                            ) {
+                                                                Icon(Icons.Default.Share, "Share", modifier = Modifier.size(15.5.dp), tint = Color.White)
+                                                            }
+                                                            IconButton(
+                                                                modifier = Modifier.size(29.dp),
+                                                                onClick = { togglePosted(post) },
+                                                            ) {
+                                                                Icon(
+                                                                    if (post.isPosted) Icons.Default.CheckCircle else Icons.Outlined.CheckCircle,
+                                                                    "Posted",
+                                                                    modifier = Modifier.size(16.dp),
+                                                                    tint = if (post.isPosted) GlassPalette.Emerald else Color(0xAAFFFFFF),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            1 -> { // STYLES & CUSTOM PHOTO
+                                Column(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            onExternalAction(true)
+                                            customPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = GlassPalette.Gold,
+                                            contentColor = Color(0xFF141110),
+                                        ),
+                                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                                        shape = RoundedCornerShape(16.dp),
+                                    ) {
+                                        Icon(Icons.Default.AddPhotoAlternate, null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Create Post from Gallery Photo", fontWeight = FontWeight.ExtraBold)
+                                    }
+
+                                    GlassCard(radius = 16.dp, modifier = Modifier.fillMaxWidth()) {
                                         Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column {
+                                                Text("Lock Fixed Feed Style", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
+                                                Text("Keeps your Instagram grid cohesive", fontSize = 11.5.sp, color = GlassPalette.TextMuted)
+                                            }
+                                            Switch(
+                                                checked = active.lockDesign,
+                                                onCheckedChange = { updateActive(active.copy(lockDesign = it)) },
+                                                colors = SwitchDefaults.colors(
+                                                    checkedThumbColor = Color(0xFF141110),
+                                                    checkedTrackColor = GlassPalette.Gold,
+                                                ),
+                                            )
+                                        }
+                                    }
+
+                                    kTemplates.forEach { tpl ->
+                                        val sel = active.lockedTemplateId == tpl.id
+                                        GlassCard(
+                                            strong = sel,
+                                            radius = 18.dp,
+                                            onClick = {
+                                                val nextAcc = active.copy(lockedTemplateId = tpl.id, lockDesign = true)
+                                                updateActive(nextAcc)
+                                                saveBatch(batch.map { it.copy(templateId = tpl.id, customBgPath = "") })
+                                                Toast.makeText(ctx, "${tpl.name} locked across all posts ✓", Toast.LENGTH_SHORT).show()
+                                            },
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                .then(if (sel) Modifier.border(1.5.dp, GlassPalette.Gold, RoundedCornerShape(18.dp)) else Modifier),
                                         ) {
-                                            Text(
-                                                post.slotLabel.ifBlank { "#${idx + 1}" },
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF3E352D),
-                                                maxLines = 1,
-                                            )
-                                            Row {
-                                                IconButton(
-                                                    modifier = Modifier.size(30.dp),
-                                                    onClick = {
-                                                        val nq = repo.pickReplacement(post.quoteId, post.category) ?: return@IconButton
-                                                        val s = post.captionStyleIdx + 1
-                                                        val sd = post.hashtagSeed + 1
-                                                        updatePost(
-                                                            post.copy(
-                                                                quoteId = nq.id,
-                                                                category = nq.category,
-                                                                text = nq.text,
-                                                                caption = repo.generateCaption(nq.text, nq.category, s, active.handle),
-                                                                hashtags = repo.rotateTags(nq.category, active.handle, sd),
-                                                                captionStyleIdx = s,
-                                                                hashtagSeed = sd,
-                                                            )
-                                                        )
-                                                        Toast.makeText(ctx, "Regenerated ✓", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                ) {
-                                                    Icon(Icons.Default.Refresh, "Regenerate", modifier = Modifier.size(16.dp), tint = Color(0xFF5A5147))
+                                            Row(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Image(
+                                                    painter = painterResource(tpl.drawableRes),
+                                                    contentDescription = tpl.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.size(66.dp).clip(RoundedCornerShape(12.dp)),
+                                                )
+                                                Spacer(Modifier.width(14.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(tpl.name, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, color = if (sel) GlassPalette.Gold else Color.White)
+                                                    Text(
+                                                        if (sel) "Active signature style for daily posts" else "Tap to lock as your feed identity",
+                                                        fontSize = 12.sp,
+                                                        color = if (sel) GlassPalette.Emerald else GlassPalette.TextMuted,
+                                                    )
                                                 }
-                                                IconButton(
-                                                    modifier = Modifier.size(30.dp),
-                                                    onClick = {
-                                                        val full = "${post.caption.trim()}\n\n${post.hashtags.trim()}".trim()
-                                                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                        cm.setPrimaryClip(ClipData.newPlainText("caption", full))
-                                                        onExternalAction(true)
-                                                        val hd = CardRenderer.render(ctx, post, active, maxSize = 1080)
-                                                        CardRenderer.sharePost(ctx, hd, full, "prernareels_${System.currentTimeMillis()}")
-                                                    }
-                                                ) {
-                                                    Icon(Icons.Default.Share, "Share", modifier = Modifier.size(16.dp), tint = Color(0xFFA6412F))
+                                                if (sel) Icon(Icons.Default.CheckCircle, null, tint = GlassPalette.Gold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            2 -> { // IG GRID PREVIEW
+                                val combined = (batch + library.filter { l -> batch.none { it.id == l.id } }).take(9)
+                                Column(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp),
+                                ) {
+                                    GlassCard(strong = true, radius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(16.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                GlassAvatar(active, size = 72.dp)
+                                                Spacer(Modifier.width(18.dp))
+                                                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceAround) {
+                                                    IgStat("${active.basePosts + library.count { it.isPosted }}", "posts")
+                                                    IgStat("${active.followers}", "followers")
+                                                    IgStat("${active.following}", "following")
                                                 }
-                                                IconButton(
-                                                    modifier = Modifier.size(30.dp),
-                                                    onClick = { togglePosted(post) }
-                                                ) {
-                                                    Icon(
-                                                        if (post.isPosted) Icons.Default.CheckCircle else Icons.Outlined.CheckCircle,
-                                                        "Posted",
-                                                        modifier = Modifier.size(16.dp),
-                                                        tint = if (post.isPosted) Color(0xFF1F7A53) else Color(0xFF7A7065)
+                                            }
+                                            Spacer(Modifier.height(10.dp))
+                                            Text(active.displayName, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                                            Text(active.handle, color = GlassPalette.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(active.bio, color = Color(0xFFD6CFC6), fontSize = 12.5.sp, lineHeight = 18.sp)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(14.dp))
+                                    val chunked = combined.chunked(3)
+                                    chunked.forEach { rowItems ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            rowItems.forEach { p ->
+                                                val bm = remember(p, active.customLogoPath) {
+                                                    CardRenderer.render(ctx, p.copy(formatId = "1:1"), active, maxSize = 320)
+                                                }
+                                                Image(
+                                                    bitmap = bm.asImageBitmap(),
+                                                    contentDescription = p.text,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .aspectRatio(1f)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clickable { editingPost = p },
+                                                )
+                                            }
+                                            repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                                        }
+                                    }
+                                }
+                            }
+
+                            3 -> { // PAGES, LOGO, SETUP & SECURITY
+                                Column(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text("INSTAGRAM PAGES (${accounts.size})", fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.4.sp, color = GlassPalette.TextMuted, modifier = Modifier.padding(start = 4.dp))
+                                    accounts.forEach { acc ->
+                                        val isCur = acc.id == activeId
+                                        GlassCard(
+                                            strong = isCur,
+                                            radius = 18.dp,
+                                            onClick = {
+                                                activeId = acc.id
+                                                repo.saveActiveAccountId(acc.id)
+                                                Toast.makeText(ctx, "Switched to ${acc.handle}", Toast.LENGTH_SHORT).show()
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(if (isCur) Modifier.border(1.5.dp, GlassPalette.Gold, RoundedCornerShape(18.dp)) else Modifier),
+                                        ) {
+                                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                GlassAvatar(acc, size = 44.dp)
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(acc.displayName, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = Color.White)
+                                                    Text("${acc.handle} · ${acc.dailyCount}/day", fontSize = 12.sp, color = GlassPalette.TextMuted)
+                                                }
+                                                if (isCur) {
+                                                    Text(
+                                                        "Active",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = GlassPalette.Emerald,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(99.dp))
+                                                            .background(Color(0x2234C78A))
+                                                            .padding(horizontal = 9.dp, vertical = 3.dp),
                                                     )
                                                 }
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
-                    }
-                }
 
-                1 -> { // TEMPLATES & CUSTOM PHOTO
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Button(
-                            onClick = {
-                                onExternalAction(true)
-                                customPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF141210)),
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(Icons.Default.AddPhotoAlternate, null, tint = Color(0xFFE4B653))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Create Post from Gallery Photo", fontWeight = FontWeight.Bold)
-                        }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Button(
+                                            onClick = { showAddPageDialog = true },
+                                            colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF141110)),
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Icon(Icons.Default.PersonAdd, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Add Page", fontWeight = FontWeight.Bold)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { showSetupWizard = true },
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Icon(Icons.Default.Tune, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Setup Wizard", color = Color.White)
+                                        }
+                                    }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("Lock Fixed Design Across Feed", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Switch(
-                                checked = active.lockDesign,
-                                onCheckedChange = { updateActive(active.copy(lockDesign = it)) }
-                            )
-                        }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("LOGO & DAILY PLAN", fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.4.sp, color = GlassPalette.TextMuted, modifier = Modifier.padding(start = 4.dp))
+                                    GlassCard(radius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Button(
+                                                    onClick = {
+                                                        onExternalAction(true)
+                                                        logoPickerGlobal.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                                    },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0x2EFFFFFF), contentColor = Color.White),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.weight(1f),
+                                                ) {
+                                                    Icon(Icons.Default.Upload, null, modifier = Modifier.size(16.dp), tint = GlassPalette.Gold)
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text("Upload New Logo", fontWeight = FontWeight.Bold)
+                                                }
+                                                if (active.customLogoPath.isNotBlank()) {
+                                                    OutlinedButton(onClick = { updateActive(active.copy(customLogoPath = "")) }, shape = RoundedCornerShape(12.dp)) {
+                                                        Text("Reset", color = Color.White)
+                                                    }
+                                                }
+                                            }
+                                            Text("Default Logo Corner", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GlassPalette.TextMuted)
+                                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                LogoPosition.entries.forEach { pos ->
+                                                    FilterChip(
+                                                        selected = active.defaultLogoPos == pos,
+                                                        onClick = {
+                                                            updateActive(active.copy(defaultLogoPos = pos))
+                                                            saveBatch(batch.map { it.copy(logoPos = pos) })
+                                                        },
+                                                        colors = glassChipColors(),
+                                                        label = { Text(pos.label, fontSize = 12.sp) },
+                                                    )
+                                                }
+                                            }
+                                            Text("Posts per Day", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GlassPalette.TextMuted)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                listOf(1, 2, 4, 6, 10).forEach { c ->
+                                                    FilterChip(
+                                                        selected = active.dailyCount == c,
+                                                        onClick = { updateActive(active.copy(dailyCount = c)) },
+                                                        colors = glassChipColors(),
+                                                        label = { Text("$c", fontWeight = FontWeight.Bold) },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
 
-                        kTemplates.forEach { tpl ->
-                            val sel = active.lockedTemplateId == tpl.id
-                            Surface(
-                                color = Color.White,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(if (sel) 2.dp else 1.dp, if (sel) Color(0xFF141210) else Color(0x18000000), RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        val nextAcc = active.copy(lockedTemplateId = tpl.id, lockDesign = true)
-                                        updateActive(nextAcc)
-                                        saveBatch(batch.map { it.copy(templateId = tpl.id, customBgPath = "") })
-                                        Toast.makeText(ctx, "${tpl.name} locked across all posts ✓", Toast.LENGTH_SHORT).show()
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Image(
-                                        painter = painterResource(tpl.drawableRes),
-                                        contentDescription = tpl.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))
-                                    )
-                                    Spacer(Modifier.width(14.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(tpl.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                        Text(
-                                            if (sel) "Currently locked for daily posts" else "Tap to lock as fixed style",
-                                            fontSize = 12.sp,
-                                            color = if (sel) Color(0xFF1F7A53) else Color(0xFF756B60)
-                                        )
+                                    GlassCard(radius = 18.dp, onClick = { showLockDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Default.Fingerprint,
+                                                null,
+                                                tint = if (lockConfig.enabled) GlassPalette.Emerald else GlassPalette.Gold,
+                                                modifier = Modifier.size(28.dp),
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Biometric App Lock", fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = Color.White)
+                                                Text(
+                                                    if (lockConfig.enabled) "Fingerprint + 4-digit PIN ON" else "Tap to protect your studio",
+                                                    fontSize = 12.sp,
+                                                    color = GlassPalette.TextMuted,
+                                                )
+                                            }
+                                            Icon(Icons.Default.ChevronRight, null, tint = GlassPalette.TextMuted)
+                                        }
                                     }
-                                    if (sel) Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF1F7A53))
-                                }
-                            }
-                        }
-                    }
-                }
 
-                2 -> { // IG GRID PREVIEW (Authentic Dark Instagram Profile)
-                    val combined = (batch + library.filter { l -> batch.none { it.id == l.id } }).take(9)
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Color(0xFF12100E))
-                            .verticalScroll(rememberScrollState())
-                            .padding(14.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AccountAvatar(active, size = 72)
-                            Spacer(Modifier.width(20.dp))
-                            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceAround) {
-                                IgStat("${active.basePosts + library.count { it.isPosted }}", "posts")
-                                IgStat("${active.followers}", "followers")
-                                IgStat("${active.following}", "following")
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text(active.displayName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(active.bio, color = Color(0xFFD6CFC6), fontSize = 13.sp, lineHeight = 18.sp)
-                        Spacer(Modifier.height(16.dp))
-                        HorizontalDivider(color = Color(0xFF2B2622))
-                        Spacer(Modifier.height(6.dp))
-                        val chunked = combined.chunked(3)
-                        chunked.forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp),
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                rowItems.forEach { p ->
-                                    val bm = remember(p, active.customLogoPath) {
-                                        CardRenderer.render(ctx, p.copy(formatId = "1:1"), active, maxSize = 320)
-                                    }
-                                    Image(
-                                        bitmap = bm.asImageBitmap(),
-                                        contentDescription = p.text,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .aspectRatio(1f)
-                                            .clickable { editingPost = p }
-                                    )
-                                }
-                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                }
-
-                3 -> { // PAGES, LOGO UPLOAD, SECURITY & SETTINGS
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text("Instagram Pages (${accounts.size})", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                        accounts.forEach { acc ->
-                            val isCur = acc.id == activeId
-                            Surface(
-                                color = Color.White,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(if (isCur) 1.5.dp else 1.dp, if (isCur) Color(0xFFA6412F) else Color(0x18000000), RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        activeId = acc.id
-                                        repo.saveActiveAccountId(acc.id)
-                                        Toast.makeText(ctx, "Switched to ${acc.handle}", Toast.LENGTH_SHORT).show()
-                                    }
-                            ) {
-                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    AccountAvatar(acc, size = 44)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(acc.displayName, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-                                        Text("${acc.handle} · ${acc.dailyCount}/day", fontSize = 12.sp, color = Color(0xFF756B60))
-                                    }
-                                    if (isCur) {
-                                        Text("Active", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1F7A53))
-                                    }
-                                }
-                            }
-                        }
-                        OutlinedButton(onClick = { showAddPageDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.Add, null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Add Another Instagram Page")
-                        }
-
-                        Spacer(Modifier.height(6.dp))
-                        Text("Logo & Daily Post Settings", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                        Surface(color = Color.White, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = {
-                                            onExternalAction(true)
-                                            logoPickerGlobal.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF141210)),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Default.Upload, null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Upload New Logo")
-                                    }
-                                    if (active.customLogoPath.isNotBlank()) {
-                                        OutlinedButton(onClick = { updateActive(active.copy(customLogoPath = "")) }) {
-                                            Text("Reset")
+                                    GlassCard(radius = 18.dp, onClick = { syncQuotesAndUpdates() }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.Sync, null, tint = GlassPalette.Gold, modifier = Modifier.size(24.dp))
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Sync Quotes & App Updates", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
+                                                Text("Current version v$APP_VERSION", fontSize = 12.sp, color = GlassPalette.TextMuted)
+                                            }
+                                            if (syncing) CircularProgressIndicator(color = GlassPalette.Gold, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
-                                Text("Default Logo Position", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6B6054))
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    LogoPosition.entries.forEach { pos ->
-                                        FilterChip(
-                                            selected = active.defaultLogoPos == pos,
-                                            onClick = {
-                                                updateActive(active.copy(defaultLogoPos = pos))
-                                                saveBatch(batch.map { it.copy(logoPos = pos) })
-                                            },
-                                            label = { Text(pos.label, fontSize = 12.sp) }
-                                        )
-                                    }
-                                }
-                                Text("Posts per Day", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6B6054))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf(1, 2, 4, 6, 10).forEach { c ->
-                                        FilterChip(
-                                            selected = active.dailyCount == c,
-                                            onClick = { updateActive(active.copy(dailyCount = c)) },
-                                            label = { Text("$c") }
-                                        )
-                                    }
-                                }
                             }
                         }
-
-                        Surface(
-                            color = Color.White,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().clickable { showLockDialog = true },
-                        ) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.Fingerprint,
-                                    null,
-                                    tint = if (lockConfig.enabled) Color(0xFF1F7A53) else Color(0xFF4A423A),
-                                    modifier = Modifier.size(28.dp)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("Biometric App Lock", fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-                                    Text(
-                                        if (lockConfig.enabled) "Fingerprint + 4-digit PIN ON" else "Tap to enable security",
-                                        fontSize = 12.sp,
-                                        color = Color(0xFF756B60)
-                                    )
-                                }
-                                Icon(Icons.Default.ChevronRight, null)
-                            }
-                        }
-
-                        Text(
-                            "PrernaReels Studio v$APP_VERSION · Pure Native Android Studio Build",
-                            fontSize = 11.5.sp,
-                            color = Color(0xFF8C8175),
-                            modifier = Modifier.padding(top = 6.dp, bottom = 16.dp).align(Alignment.CenterHorizontally)
-                        )
                     }
                 }
+
+                // Floating Glass Bottom Navigation Bar
+                Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                    FloatingGlassBottomBar(
+                        currentTab = tab,
+                        onSelect = { tab = it },
+                        onMenuClick = { scope.launch { drawerState.open() } },
+                    )
+                }
+            }
+        }
+    }
+
+    // Archive Modal Bottom Sheet (from Hamburger Drawer)
+    if (showArchiveSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showArchiveSheet = false },
+            containerColor = Color(0xF217121E),
+            contentColor = Color.White,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                Text("Saved & Posted Archive (${library.size})", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                Spacer(Modifier.height(10.dp))
+                if (library.isEmpty()) {
+                    Text(
+                        "Posts you mark as Posted ✓ will appear here automatically.",
+                        color = GlassPalette.TextMuted,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        library.forEach { p ->
+                            GlassCard(
+                                radius = 14.dp,
+                                onClick = {
+                                    showArchiveSheet = false
+                                    editingPost = p
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    val bm = remember(p, active.customLogoPath) {
+                                        CardRenderer.render(ctx, p.copy(formatId = "1:1"), active, maxSize = 140)
+                                    }
+                                    Image(bm.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)))
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(p.text.replace("\n", " "), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.5.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text(p.slotLabel.ifBlank { p.category }, fontSize = 11.sp, color = GlassPalette.Gold)
+                                    }
+                                    IconButton(onClick = {
+                                        library = library.filterNot { it.id == p.id }
+                                        repo.savePosts(active.id, "library", library)
+                                    }) {
+                                        Icon(Icons.Default.DeleteOutline, "Remove", tint = Color(0xFFF0998D), modifier = Modifier.size(19.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
             }
         }
     }
@@ -778,69 +1130,84 @@ private fun PrernaReelsNativeApp(
         var qCap by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCustomDialog = false },
-            title = { Text("New Custom Quote", fontWeight = FontWeight.Bold) },
+            containerColor = Color(0xF51A1521),
+            title = { Text("New Custom Quote", fontWeight = FontWeight.Bold, color = Color.White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(qText, { qText = it }, label = { Text("Hindi Quote") }, minLines = 3)
-                    OutlinedTextField(qCap, { qCap = it }, label = { Text("Caption (Optional)") }, minLines = 2)
+                    OutlinedTextField(qText, { qText = it }, label = { Text("Hindi / English Quote") }, minLines = 3, colors = glassTextFieldColors())
+                    OutlinedTextField(qCap, { qCap = it }, label = { Text("Caption (Optional)") }, minLines = 2, colors = glassTextFieldColors())
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    if (qText.isNotBlank()) {
-                        val np = PostItem(
-                            id = "custom-${System.nanoTime()}",
-                            quoteId = "custom",
-                            category = "dil",
-                            text = qText.trim(),
-                            caption = qCap.trim().ifBlank { repo.generateCaption(qText.trim(), "dil", 0, active.handle) },
-                            hashtags = repo.rotateTags("dil", active.handle, 0),
-                            topLabel = active.displayName,
-                            templateId = active.lockedTemplateId,
-                            logoPos = active.defaultLogoPos,
-                        )
-                        saveBatch(listOf(np) + batch)
-                        showCustomDialog = false
-                        editingPost = np
-                    }
-                }) { Text("Create & Edit") }
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF141110)),
+                    onClick = {
+                        if (qText.isNotBlank()) {
+                            val np = PostItem(
+                                id = "custom-${System.nanoTime()}",
+                                quoteId = "custom",
+                                category = "dil",
+                                text = qText.trim(),
+                                caption = qCap.trim().ifBlank { repo.generateCaption(qText.trim(), "dil", 0, active.handle) },
+                                hashtags = repo.rotateTags("dil", active.handle, 0),
+                                topLabel = active.displayName,
+                                templateId = active.lockedTemplateId,
+                                logoPos = active.defaultLogoPos,
+                            )
+                            saveBatch(listOf(np) + batch)
+                            showCustomDialog = false
+                            editingPost = np
+                        }
+                    },
+                ) { Text("Create & Edit", fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { showCustomDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showCustomDialog = false }) { Text("Cancel", color = GlassPalette.TextMuted) } }
         )
     }
 
     if (showAddPageDialog) {
         var pName by remember { mutableStateOf("") }
-        var pHandle by remember { mutableStateOf("") }
+        var pLink by remember { mutableStateOf("") }
+        val detected = remember(pLink) { StudioRepository.parseInstagramHandle(pLink) }
         AlertDialog(
             onDismissRequest = { showAddPageDialog = false },
-            title = { Text("Add Instagram Page", fontWeight = FontWeight.Bold) },
+            containerColor = Color(0xF51A1521),
+            title = { Text("Add Instagram Page", fontWeight = FontWeight.Bold, color = Color.White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(pName, { pName = it }, label = { Text("Page Name") }, singleLine = true)
-                    OutlinedTextField(pHandle, { pHandle = it }, label = { Text("@handle") }, singleLine = true)
+                    OutlinedTextField(pLink, { pLink = it }, label = { Text("Instagram Link or @handle") }, placeholder = { Text("instagram.com/yourpage") }, singleLine = true, colors = glassTextFieldColors())
+                    if (detected.isNotBlank()) {
+                        Text("Detected: $detected ✓", color = GlassPalette.Emerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedTextField(pName, { pName = it }, label = { Text("Page Name (Optional)") }, singleLine = true, colors = glassTextFieldColors())
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    if (pHandle.isNotBlank()) {
-                        val h = if (pHandle.trim().startsWith("@")) pHandle.trim() else "@${pHandle.trim()}"
-                        val acc = IgAccount(
-                            id = "acc-${System.currentTimeMillis()}",
-                            displayName = pName.trim().ifBlank { h.removePrefix("@") },
-                            handle = h,
-                            bio = "सच्चे हिंदी अल्फ़ाज़ ✍️",
-                            avatarColor = 0xFF9E4738.toInt(),
-                        )
-                        accounts = accounts + acc
-                        repo.saveAccounts(accounts)
-                        activeId = acc.id
-                        repo.saveActiveAccountId(acc.id)
-                        showAddPageDialog = false
-                    }
-                }) { Text("Add Page") }
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF141110)),
+                    onClick = {
+                        if (detected.isNotBlank()) {
+                            val acc = IgAccount(
+                                id = "acc-${System.currentTimeMillis()}",
+                                displayName = pName.trim().ifBlank { detected.removePrefix("@") },
+                                handle = detected,
+                                bio = "सच्चे हिंदी अल्फ़ाज़ ✍️",
+                                avatarColor = 0xFF9E4738.toInt(),
+                                followers = 0,
+                                following = 0,
+                                basePosts = 0,
+                            )
+                            accounts = accounts + acc
+                            repo.saveAccounts(accounts)
+                            activeId = acc.id
+                            repo.saveActiveAccountId(acc.id)
+                            showAddPageDialog = false
+                            Toast.makeText(ctx, "Added ${acc.handle} ✓", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                ) { Text("Add Page", fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { showAddPageDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showAddPageDialog = false }) { Text("Cancel", color = GlassPalette.TextMuted) } }
         )
     }
 
@@ -853,17 +1220,26 @@ private fun PrernaReelsNativeApp(
 
         AlertDialog(
             onDismissRequest = { showLockDialog = false },
-            title = { Text("Biometric App Lock", fontWeight = FontWeight.Bold) },
+            containerColor = Color(0xF51A1521),
+            title = { Text("Biometric App Lock", fontWeight = FontWeight.Bold, color = Color.White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Enable Lock", fontWeight = FontWeight.SemiBold)
-                        Switch(checked = enabled, onCheckedChange = { enabled = it })
+                        Text("Enable Lock", fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Switch(
+                            checked = enabled,
+                            onCheckedChange = { enabled = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF141110), checkedTrackColor = GlassPalette.Gold),
+                        )
                     }
                     if (enabled) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Fingerprint / Face Unlock")
-                            Switch(checked = bio, onCheckedChange = { bio = it })
+                            Text("Fingerprint / Face Unlock", color = Color(0xFFEBE5DC))
+                            Switch(
+                                checked = bio,
+                                onCheckedChange = { bio = it },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF141110), checkedTrackColor = GlassPalette.Gold),
+                            )
                         }
                         OutlinedTextField(
                             pin,
@@ -871,6 +1247,7 @@ private fun PrernaReelsNativeApp(
                             label = { Text(if (lockConfig.pinHash.isEmpty()) "Set 4-Digit PIN" else "New PIN (optional)") },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
+                            colors = glassTextFieldColors(),
                         )
                         OutlinedTextField(
                             confirm,
@@ -878,59 +1255,39 @@ private fun PrernaReelsNativeApp(
                             label = { Text("Confirm PIN") },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
+                            colors = glassTextFieldColors(),
                         )
-                        if (err.isNotBlank()) Text(err, color = Color(0xFFB23A3A), fontSize = 12.sp)
+                        if (err.isNotBlank()) Text(err, color = Color(0xFFF3887B), fontSize = 12.sp)
                     }
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    var hash = lockConfig.pinHash
-                    if (enabled && (hash.isEmpty() || pin.isNotEmpty() || confirm.isNotEmpty())) {
-                        if (pin.length != 4 || pin != confirm) {
-                            err = "Enter matching 4-digit PINs"
-                            return@Button
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.Gold, contentColor = Color(0xFF141110)),
+                    onClick = {
+                        var hash = lockConfig.pinHash
+                        if (enabled && (hash.isEmpty() || pin.isNotEmpty() || confirm.isNotEmpty())) {
+                            if (pin.length != 4 || pin != confirm) {
+                                err = "Enter matching 4-digit PINs"
+                                return@Button
+                            }
+                            hash = StudioRepository.hashPin(pin)
                         }
-                        hash = StudioRepository.hashPin(pin)
-                    }
-                    onSaveLock(LockConfig(enabled = enabled, biometric = bio, pinHash = hash, timeoutSec = 0))
-                    showLockDialog = false
-                    Toast.makeText(ctx, if (enabled) "Biometric Lock enabled ✓" else "Lock disabled", Toast.LENGTH_SHORT).show()
-                }) { Text("Save") }
+                        onSaveLock(LockConfig(enabled = enabled, biometric = bio, pinHash = hash, timeoutSec = 0))
+                        showLockDialog = false
+                        Toast.makeText(ctx, if (enabled) "Biometric Lock enabled ✓" else "Lock disabled", Toast.LENGTH_SHORT).show()
+                    },
+                ) { Text("Save", fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { showLockDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showLockDialog = false }) { Text("Cancel", color = GlassPalette.TextMuted) } }
         )
-    }
-}
-
-@Composable
-private fun AccountAvatar(acc: IgAccount, size: Int) {
-    val customBmp = remember(acc.customLogoPath) {
-        if (acc.customLogoPath.isNotBlank() && File(acc.customLogoPath).exists()) {
-            runCatching { BitmapFactory.decodeFile(acc.customLogoPath) }.getOrNull()
-        } else null
-    }
-    Box(
-        modifier = Modifier
-            .size(size.dp)
-            .border(1.5.dp, Color(0xFFE4B653), CircleShape)
-            .padding(1.5.dp)
-            .clip(CircleShape)
-            .background(Color(acc.avatarColor)),
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            customBmp != null -> Image(customBmp.asImageBitmap(), acc.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            acc.isPrimaryPrerna -> Image(painterResource(R.drawable.brand_logo), acc.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else -> Text(acc.displayName.take(1), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp)
-        }
     }
 }
 
 @Composable
 private fun IgStat(num: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(num, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Text(label, color = Color(0xFFB8B0A6), fontSize = 11.5.sp)
+        Text(num, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+        Text(label, color = GlassPalette.TextMuted, fontSize = 11.5.sp)
     }
 }
