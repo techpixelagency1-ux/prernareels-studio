@@ -15,9 +15,9 @@ export const TEMPLATES = [
     borderColor: 'rgba(130, 100, 90, 0.25)',
     overlayTint: 'rgba(255, 250, 246, 0)',
     defaultFont: 'tiro',
-    // Safe text area positioned nicely inside the angled white torn paper, avoiding lower-right petals
-    safeBox: { x: 0.23, y: 0.20, w: 0.53, h: 0.56 },
-    rotationDeg: -8.2,
+    // Safe text area positioned cleanly inside the straightened white torn paper
+    safeBox: { x: 0.16, y: 0.15, w: 0.68, h: 0.68 },
+    rotationDeg: 0,
     isDark: false,
     pillBg: 'rgba(255, 255, 255, 0.72)',
     pillText: '#3A2C27',

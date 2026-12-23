@@ -131,7 +131,7 @@ object CardRenderer {
         }
 
         val innerW = (safeW * 0.94f).toInt().coerceAtLeast(80)
-        val basePx = (if (tpl.isDark || hasCustomBg) 54f else 48f) * scale * post.textSizeScale
+        val basePx = (if (tpl.isDark || hasCustomBg) 58f else 56f) * scale * post.textSizeScale
         var fontSize = basePx
         var layout: StaticLayout? = null
         val quoteReserve = if (post.showQuoteMark) 56f * scale else 0f

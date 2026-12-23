@@ -16,7 +16,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.random.Random
 
-const val APP_VERSION = "5.3.0"
+const val APP_VERSION = "5.4.0"
 const val LIVE_BASE_URL = "https://prernareels-studio.vercel.app"
 const val GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com/techpixelagency1-ux/prernareels-studio/main/public"
 
@@ -66,8 +66,8 @@ val kTemplates = listOf(
         textColor = 0xFF2B211E.toInt(),
         mutedColor = 0xFF6B564E.toInt(),
         isDark = false,
-        safeLeft = 0.22f, safeTop = 0.21f, safeWidth = 0.54f, safeHeight = 0.55f,
-        rotationDeg = -8f,
+        safeLeft = 0.16f, safeTop = 0.15f, safeWidth = 0.68f, safeHeight = 0.68f,
+        rotationDeg = 0f,
         pillBg = 0xD8FFFFFF.toInt(),
         pillText = 0xFF3A2C27.toInt(),
     ),
@@ -347,7 +347,7 @@ class StudioRepository(private val ctx: Context) {
         if (conn.responseCode == 200) {
             val j = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val latest = j.optString("version", APP_VERSION)
-            val url = j.optString("apkUrl", "$LIVE_BASE_URL/PrernaReels-Studio-v5.3-AndroidStudio.apk")
+            val url = j.optString("apkUrl", "$LIVE_BASE_URL/PrernaReels-Studio-v5.4-AndroidStudio.apk")
             if (compareSemver(latest, APP_VERSION) > 0) Pair(latest, url) else null
         } else null
     }.getOrNull()
