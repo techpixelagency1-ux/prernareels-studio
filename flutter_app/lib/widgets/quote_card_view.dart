@@ -198,33 +198,83 @@ class QuoteCardView extends StatelessWidget {
                     ),
                   ),
 
-                  // Fixed Top Brand Header
+                  // Fixed Top Brand Header with Official PrernaReels Logo
                   if (post.showHeader && topLabel.isNotEmpty)
                     Positioned(
                       left: 0,
                       right: 0,
-                      top: isTall ? cardTop * 0.48 : cardSize * tpl.headerY - cardSize * 0.022,
+                      top: isTall
+                          ? cardTop * 0.42
+                          : cardSize * tpl.headerY - cardSize * 0.032,
                       child: Center(
                         child: Container(
-                          padding: tpl.headerNeedsPill && !isTall
-                              ? EdgeInsets.symmetric(
-                                  horizontal: cardSize * 0.032,
-                                  vertical: cardSize * 0.009,
+                          padding: (tpl.headerNeedsPill || account.isPrimaryPrerna) && !isTall
+                              ? EdgeInsets.fromLTRB(
+                                  cardSize * 0.014,
+                                  cardSize * 0.008,
+                                  cardSize * 0.032,
+                                  cardSize * 0.008,
                                 )
-                              : EdgeInsets.zero,
+                              : EdgeInsets.symmetric(
+                                  horizontal: cardSize * 0.022,
+                                  vertical: cardSize * 0.008,
+                                ),
                           decoration: tpl.headerNeedsPill && !isTall
                               ? BoxDecoration(
                                   color: tpl.pillBg,
                                   borderRadius: BorderRadius.circular(999),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.06),
+                                      blurRadius: 6,
+                                    ),
+                                  ],
                                 )
-                              : null,
-                          child: Text(
-                            topLabel,
-                            style: GoogleFonts.notoSerifDevanagari(
-                              fontSize: cardSize * 0.026,
-                              fontWeight: FontWeight.w600,
-                              color: tpl.headerNeedsPill && !isTall ? tpl.pillText : tpl.mutedColor,
-                            ),
+                              : (tpl.isDark
+                                  ? BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.28),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: const Color(0x44E4B653),
+                                        width: 0.8,
+                                      ),
+                                    )
+                                  : null),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (account.isPrimaryPrerna) ...[
+                                Container(
+                                  padding: EdgeInsets.all(cardSize * 0.0025),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: const Color(0xFFD9A63C),
+                                      width: math.max(1.0, cardSize * 0.0025),
+                                    ),
+                                  ),
+                                  child: ClipOval(
+                                    child: Image.asset(
+                                      'assets/images/logo.png',
+                                      width: cardSize * 0.056,
+                                      height: cardSize * 0.056,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(width: cardSize * 0.016),
+                              ],
+                              Text(
+                                topLabel,
+                                style: GoogleFonts.notoSerifDevanagari(
+                                  fontSize: cardSize * 0.027,
+                                  fontWeight: FontWeight.w700,
+                                  color: tpl.headerNeedsPill && !isTall
+                                      ? tpl.pillText
+                                      : tpl.mutedColor,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),

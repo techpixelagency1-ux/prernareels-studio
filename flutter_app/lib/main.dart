@@ -83,6 +83,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   late LockSettings _lockSettings;
   bool _isLocked = false;
   DateTime? _bgTime;
+  DateTime? _lastUnlockedAt;
+  bool _suppressAutoLock = false;
   bool _syncing = false;
   String? _sharingId;
 
@@ -113,14 +115,32 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!_lockSettings.enabled) return;
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+
+    // Never record or re-trigger lock while already on the lock screen or during BiometricPrompt / Share sheet
+    if (_isLocked || _suppressAutoLock) {
+      _bgTime = null;
+      return;
+    }
+
+    // Only react to genuine app minimization (paused), NOT transient 'inactive'
+    // (Android fires 'inactive' for BiometricPrompt dialogs, notification shade, keyboard popups, etc.)
+    if (state == AppLifecycleState.paused) {
       _bgTime = DateTime.now();
     } else if (state == AppLifecycleState.resumed && _bgTime != null) {
       final elapsed = DateTime.now().difference(_bgTime!).inSeconds;
-      if (_lockSettings.timeoutSec <= 0 || elapsed >= _lockSettings.timeoutSec) {
+      _bgTime = null;
+
+      // Grace cooldown right after unlocking so closing BiometricPrompt never re-locks immediately
+      if (_lastUnlockedAt != null &&
+          DateTime.now().difference(_lastUnlockedAt!).inSeconds < 4) {
+        return;
+      }
+
+      // Require at least 2 seconds genuinely in background even on "Immediately"
+      final minWait = _lockSettings.timeoutSec <= 0 ? 2 : _lockSettings.timeoutSec;
+      if (elapsed >= minWait) {
         setState(() => _isLocked = true);
       }
-      _bgTime = null;
     }
   }
 
@@ -303,6 +323,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<void> _quickShare(PostCardData post) async {
     final key = _cardKeys[post.id];
     if (key == null) return;
+    _suppressAutoLock = true;
     setState(() => _sharingId = post.id);
     try {
       final fullCaption = '${post.caption.trim()}\n\n${post.hashtags.trim()}'.trim();
@@ -323,6 +344,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     } catch (_) {
       _snack('Could not share right now');
     } finally {
+      _bgTime = null;
+      Future.delayed(const Duration(seconds: 2), () {
+        _suppressAutoLock = false;
+      });
       if (mounted) setState(() => _sharingId = null);
     }
   }
@@ -498,6 +523,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         onSave: (next) {
           setState(() {
             _lockSettings = next;
+            _bgTime = null;
+            _lastUnlockedAt = DateTime.now();
             if (!next.enabled) _isLocked = false;
           });
           widget.storage.saveLockSettings(next);
@@ -537,7 +564,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     if (_isLocked && _lockSettings.enabled) {
       return NativeLockScreen(
         settings: _lockSettings,
-        onUnlocked: () => setState(() => _isLocked = false),
+        onUnlocked: () => setState(() {
+          _isLocked = false;
+          _bgTime = null;
+          _lastUnlockedAt = DateTime.now();
+        }),
       );
     }
 

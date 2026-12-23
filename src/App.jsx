@@ -23,6 +23,7 @@ import {
   loadLockSettings,
   saveLockSettings,
   markBackgroundTime,
+  clearBackgroundTime,
   shouldAutoLockAfterResume,
 } from './utils/appLock';
 import {
@@ -201,10 +202,13 @@ export default function App() {
     let sub = null;
     if (isNativeApp()) {
       CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (isLocked) return;
         if (!isActive) {
           markBackgroundTime();
-        } else if (shouldAutoLockAfterResume(lockSettings)) {
-          setIsLocked(true);
+        } else {
+          const shouldLock = shouldAutoLockAfterResume(lockSettings);
+          clearBackgroundTime();
+          if (shouldLock) setIsLocked(true);
         }
       }).then((handle) => {
         sub = handle;
@@ -212,10 +216,13 @@ export default function App() {
     }
 
     const onVis = () => {
+      if (isLocked) return;
       if (document.visibilityState === 'hidden') {
         markBackgroundTime();
-      } else if (shouldAutoLockAfterResume(lockSettings)) {
-        setIsLocked(true);
+      } else {
+        const shouldLock = shouldAutoLockAfterResume(lockSettings);
+        clearBackgroundTime();
+        if (shouldLock) setIsLocked(true);
       }
     };
     document.addEventListener('visibilitychange', onVis);
@@ -224,7 +231,7 @@ export default function App() {
       if (sub) sub.remove();
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [lockSettings]);
+  }, [lockSettings, isLocked]);
 
   // Silent in-app update check on launch & resume
   useEffect(() => {
@@ -517,7 +524,10 @@ export default function App() {
       <LockScreen
         lockSettings={lockSettings}
         brandLogo={BRAND_LOGO_URL}
-        onUnlock={() => setIsLocked(false)}
+        onUnlock={() => {
+          clearBackgroundTime();
+          setIsLocked(false);
+        }}
       />
     );
   }

@@ -1,8 +1,8 @@
 {
-  "version": "4.0.0",
-  "minApkVersion": "4.0.0",
-  "apkVersion": "4.0.0",
-  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v4.0-Native.apk",
+  "version": "4.1.0",
+  "minApkVersion": "4.1.0",
+  "apkVersion": "4.1.0",
+  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v4.1-Native.apk",
   "updatedAt": "2026-12-23",
-  "notes": "100% True Native Android App (Flutter + Material 3, zero WebView), real SafeArea & AppBar with PrernaReels logo, native BiometricPrompt lock, 4-post daily plan & regenerate."
+  "notes": "Official circular PrernaReels logo badge now embedded inside every generated quote card post (both web & native Android app)."
 }

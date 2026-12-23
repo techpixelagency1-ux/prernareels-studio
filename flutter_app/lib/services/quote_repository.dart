@@ -4,7 +4,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import '../models/studio_models.dart';
 
-const String kAppVersion = '4.0.0';
+const String kAppVersion = '4.1.0';
 const String kLiveBaseUrl = 'https://prernareels-studio.vercel.app';
 
 class AppUpdateInfo {

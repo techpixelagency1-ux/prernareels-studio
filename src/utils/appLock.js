@@ -36,15 +36,24 @@ export function markBackgroundTime() {
   }
 }
 
+export function clearBackgroundTime() {
+  try {
+    localStorage.removeItem(LAST_BG_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
 export function shouldAutoLockAfterResume(settings) {
   if (!settings?.enabled) return false;
-  if (!settings.timeoutSec || settings.timeoutSec <= 0) return true;
   try {
     const ts = Number(localStorage.getItem(LAST_BG_KEY) || 0);
-    if (!ts) return true;
-    return Date.now() - ts >= settings.timeoutSec * 1000;
+    if (!ts) return false;
+    const elapsedMs = Date.now() - ts;
+    const minWaitMs = Math.max(3, Number(settings.timeoutSec || 0)) * 1000;
+    return elapsedMs >= minWaitMs;
   } catch {
-    return true;
+    return false;
   }
 }
 

@@ -318,33 +318,84 @@ export async function renderQuoteCard(canvas, post, brandSettings, options = {})
 
   ctx.restore();
 
-  // 6. Fixed Brand Header (Top of card — keeps @prernareels grid cohesive!)
+  // 6. Fixed Brand Header (Top of card — official PrernaReels logo + display name!)
   if (showHeader && topLabel) {
     const headerY =
       height > width
         ? Math.round(cardY * 0.56)
         : template.id === 'vintage_scroll'
           ? Math.round(cardY + 198 * scale)
-          : Math.round(cardY + 60 * scale);
+          : Math.round(cardY + 66 * scale);
+
+    let logoImg = null;
+    const isPrerna = String(handle || '').toLowerCase().includes('prernareels');
+    if (isPrerna) {
+      try {
+        logoImg = await loadTemplateImage('/prernareels-logo.png');
+      } catch {
+        logoImg = null;
+      }
+    }
+
     ctx.save();
-    ctx.fillStyle = template.mutedColor;
-    ctx.font = `600 ${Math.round(26 * scale)}px "Noto Serif Devanagari", "DM Sans", sans-serif`;
-    ctx.textAlign = 'center';
+    ctx.font = `700 ${Math.round(27 * scale)}px "Noto Serif Devanagari", "DM Sans", sans-serif`;
     ctx.textBaseline = 'middle';
 
+    const logoSize = logoImg ? Math.round(58 * scale) : 0;
+    const gap = logoImg ? Math.round(14 * scale) : 0;
+    const textW = ctx.measureText(topLabel).width;
+    const contentW = logoSize + gap + textW;
+    const startX = width / 2 - contentW / 2;
+
     if ((template.id === 'scrapbook_floral' || template.id === 'torn_blush') && height === width) {
-      const m = ctx.measureText(topLabel).width;
-      const pw = m + 36 * scale;
-      const ph = 44 * scale;
+      const pw = contentW + (logoImg ? 42 * scale : 36 * scale);
+      const ph = logoImg ? 70 * scale : 46 * scale;
       ctx.fillStyle = template.pillBg;
       ctx.beginPath();
       ctx.roundRect(width / 2 - pw / 2, headerY - ph / 2, pw, ph, ph / 2);
       ctx.fill();
       ctx.fillStyle = template.pillText;
+    } else if (template.isDark) {
+      if (logoImg) {
+        const pw = contentW + 38 * scale;
+        const ph = 68 * scale;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+        ctx.strokeStyle = 'rgba(228, 182, 83, 0.35)';
+        ctx.lineWidth = Math.max(1, 1.5 * scale);
+        ctx.beginPath();
+        ctx.roundRect(width / 2 - pw / 2, headerY - ph / 2, pw, ph, ph / 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = template.mutedColor;
     } else if (template.id === 'vintage_scroll' && height === width) {
       ctx.fillStyle = '#4E331B';
+    } else {
+      ctx.fillStyle = template.mutedColor;
     }
-    ctx.fillText(topLabel, width / 2, headerY);
+
+    if (logoImg) {
+      const lx = startX + logoSize / 2;
+      const ly = headerY;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(lx, ly, logoSize / 2, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(logoImg, startX, headerY - logoSize / 2, logoSize, logoSize);
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = '#D9A63C';
+      ctx.lineWidth = Math.max(1.5, 2.5 * scale);
+      ctx.beginPath();
+      ctx.arc(lx, ly, logoSize / 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillText(topLabel, startX + logoSize + gap, headerY + 1 * scale);
     ctx.restore();
   }
 
