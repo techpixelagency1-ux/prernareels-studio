@@ -1,0 +1,923 @@
+import { useMemo, useState } from 'react';
+import JSZip from 'jszip';
+import {
+  ArrowLeft,
+  Lock,
+  Unlock,
+  Sparkles,
+  Plus,
+  Download,
+  Copy,
+  Check,
+  Edit3,
+  Trash2,
+  Bookmark,
+  CheckCircle2,
+  RefreshCw,
+  Settings,
+  Grid,
+  LayoutGrid,
+  Archive,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Wand2,
+  X,
+  Flame,
+} from 'lucide-react';
+import { TEMPLATES, FONTS, FORMATS } from '../data/templates';
+import { CATEGORIES, optimizeHashtags } from '../data/quotes';
+import QuoteCanvas from './QuoteCanvas';
+import { renderPostToBlob, triggerDownload } from '../utils/canvasRenderer';
+
+const COUNT_PRESETS = [1, 2, 3, 5, 10];
+
+export default function StudioView({
+  brandSettings,
+  onUpdateBrand,
+  batch,
+  library,
+  streak,
+  isGeneratingAi,
+  onGenerateCurated,
+  onGenerateAi,
+  onUpdatePost,
+  onDeletePost,
+  onSwapQuote,
+  onTogglePosted,
+  onSaveToLibrary,
+  onRemoveFromLibrary,
+  onApplyStyleToAll,
+  onClearBatch,
+  onOpenCustomModal,
+  onOpenSettings,
+  onBackToLanding,
+  showToast,
+}) {
+  const [activeTab, setActiveTab] = useState('batch'); // 'batch' | 'grid' | 'library'
+  const [selectedPostId, setSelectedPostId] = useState(null);
+  const [count, setCount] = useState(brandSettings.dailyCount || 3);
+  const [category, setCategory] = useState(brandSettings.defaultCategory || 'all');
+  const [copiedId, setCopiedId] = useState(null);
+  const [zipping, setZipping] = useState(false);
+  const [libraryFilter, setLibraryFilter] = useState('all'); // 'all' | 'posted' | 'saved'
+
+  const allPostsMap = useMemo(() => {
+    const map = new Map();
+    [...library, ...batch].forEach((p) => map.set(p.id, p));
+    return map;
+  }, [batch, library]);
+
+  const selectedPost = selectedPostId ? allPostsMap.get(selectedPostId) || null : null;
+
+  const handleCountChange = (val) => {
+    const clamped = Math.max(1, Math.min(10, Number(val) || 1));
+    setCount(clamped);
+    onUpdateBrand({ ...brandSettings, dailyCount: clamped });
+  };
+
+  const handleCategoryChange = (val) => {
+    setCategory(val);
+    onUpdateBrand({ ...brandSettings, defaultCategory: val });
+  };
+
+  const handleTemplateSelect = (templateId) => {
+    const nextBrand = { ...brandSettings, lockedTemplateId: templateId };
+    onUpdateBrand(nextBrand);
+    if (brandSettings.lockDesign && batch.length > 0) {
+      onApplyStyleToAll(templateId);
+    }
+  };
+
+  const handleToggleLock = () => {
+    const nextLock = !brandSettings.lockDesign;
+    onUpdateBrand({ ...brandSettings, lockDesign: nextLock });
+    if (nextLock && batch.length > 0) {
+      onApplyStyleToAll(brandSettings.lockedTemplateId);
+      showToast('Fixed design locked across today’s batch');
+    } else {
+      showToast('Variety mode enabled for next batch');
+    }
+  };
+
+  const copyFullCaption = async (post) => {
+    const text = [post.caption?.trim(), '', post.hashtags?.trim()].filter(Boolean).join('\n');
+    await navigator.clipboard?.writeText(text);
+    setCopiedId(post.id);
+    showToast('Caption & hashtags copied');
+    setTimeout(() => setCopiedId((prev) => (prev === post.id ? null : prev)), 1800);
+  };
+
+  const copyTagsOnly = async (post) => {
+    await navigator.clipboard?.writeText(post.hashtags || '');
+    showToast('Hashtags copied');
+  };
+
+  const copyAllCaptions = async () => {
+    if (batch.length === 0) return;
+    const bundle = batch
+      .map(
+        (p, idx) =>
+          `=== POST ${idx + 1} ===\nQUOTE:\n${p.text}\n\nCAPTION:\n${p.caption}\n\n${p.hashtags}`
+      )
+      .join('\n\n────────────────────────\n\n');
+    await navigator.clipboard?.writeText(bundle);
+    showToast(`Copied all ${batch.length} captions`);
+  };
+
+  const downloadSinglePost = async (post, indexLabel = '') => {
+    try {
+      const blob = await renderPostToBlob(post, brandSettings);
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const suffix = indexLabel ? `-${indexLabel}` : `-${String(post.id).slice(-4)}`;
+      triggerDownload(blob, `prernareels-${dateStr}${suffix}.png`);
+      showToast('HD PNG downloaded');
+    } catch {
+      showToast('Download failed — please try again');
+    }
+  };
+
+  const downloadAllZip = async () => {
+    if (batch.length === 0 || zipping) return;
+    setZipping(true);
+    try {
+      const zip = new JSZip();
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const captionLines = [];
+
+      for (let i = 0; i < batch.length; i++) {
+        const post = batch[i];
+        const blob = await renderPostToBlob(post, brandSettings);
+        const num = String(i + 1).padStart(2, '0');
+        zip.file(`post-${num}-${post.category || 'quote'}.png`, blob);
+        captionLines.push(
+          `POST ${num} (${post.format || brandSettings.format})\n` +
+            `QUOTE:\n${post.text}\n\n` +
+            `CAPTION:\n${post.caption}\n\n` +
+            `${post.hashtags}\n`
+        );
+      }
+
+      zip.file('captions-and-hashtags.txt', captionLines.join('\n================================\n\n'));
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      triggerDownload(zipBlob, `prernareels-${dateStr}-batch-${batch.length}.zip`);
+      showToast(`ZIP ready with ${batch.length} HD PNGs + captions.txt`);
+    } catch {
+      showToast('Could not create ZIP bundle');
+    } finally {
+      setZipping(false);
+    }
+  };
+
+  const filteredLibrary = useMemo(() => {
+    if (libraryFilter === 'posted') return library.filter((p) => p.status === 'posted');
+    if (libraryFilter === 'saved') return library.filter((p) => p.status !== 'posted');
+    return library;
+  }, [library, libraryFilter]);
+
+  const igPreviewPosts = useMemo(() => {
+    const combined = [...batch];
+    library.forEach((p) => {
+      if (!combined.some((b) => b.id === p.id)) combined.push(p);
+    });
+    return combined.slice(0, 9);
+  }, [batch, library]);
+
+  const lockedTpl = TEMPLATES.find((t) => t.id === brandSettings.lockedTemplateId) || TEMPLATES[0];
+
+  return (
+    <div className="studio-shell">
+      <header className="studio-topbar">
+        <div className="studio-topbar-left">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onBackToLanding}
+            title="Back to Landing Page"
+          >
+            <ArrowLeft size={16} /> <span className="hide-mobile">Home</span>
+          </button>
+          <div className="studio-brand">
+            <span className="brand-monogram brand-monogram-sm" aria-hidden="true">प्र</span>
+            <div>
+              <span className="studio-brand-title">PrernaReels Studio</span>
+              <span className="studio-brand-handle">{brandSettings.handle}</span>
+            </div>
+          </div>
+        </div>
+
+        <nav className="studio-tabs" aria-label="Studio workspace views">
+          <button
+            type="button"
+            className={`studio-tab ${activeTab === 'batch' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('batch')}
+          >
+            <LayoutGrid size={15} />
+            <span>Today&apos;s Batch</span>
+            <span className="tab-count">{batch.length}</span>
+          </button>
+          <button
+            type="button"
+            className={`studio-tab ${activeTab === 'grid' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('grid')}
+          >
+            <Grid size={15} />
+            <span>IG Grid Preview</span>
+          </button>
+          <button
+            type="button"
+            className={`studio-tab ${activeTab === 'library' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('library')}
+          >
+            <Archive size={15} />
+            <span>Library</span>
+            <span className="tab-count">{library.length}</span>
+          </button>
+        </nav>
+
+        <div className="studio-topbar-right">
+          <div className="streak-pill" title="Daily posting streak">
+            <Flame size={14} />
+            <span>{streak.count || 0}d streak</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onOpenSettings}
+            aria-label="Brand settings"
+          >
+            <Settings size={15} /> <span className="hide-mobile">Settings</span>
+          </button>
+        </div>
+      </header>
+
+      <main className="studio-main">
+        {/* Daily Generator & Fixed Design Control Strip */}
+        <section className="control-panel" aria-label="Daily batch generator controls">
+          <div className="control-row">
+            <div className="control-group">
+              <span className="control-label">Daily Posts Count</span>
+              <div className="preset-row">
+                {COUNT_PRESETS.map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    className={`chip-btn ${count === num ? 'is-active' : ''}`}
+                    onClick={() => handleCountChange(num)}
+                  >
+                    {num}
+                  </button>
+                ))}
+                <span className="count-slider-wrap">
+                  <input
+                    type="range"
+                    min="1"
+                    max="10"
+                    value={count}
+                    onChange={(e) => handleCountChange(e.target.value)}
+                    aria-label="Select post count from 1 to 10"
+                  />
+                  <strong>{count}</strong>
+                </span>
+              </div>
+            </div>
+
+            <div className="control-group">
+              <span className="control-label">Mood / Category</span>
+              <select
+                value={category}
+                onChange={(e) => handleCategoryChange(e.target.value)}
+                aria-label="Quote category"
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label} — {c.hindi}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="control-group">
+              <span className="control-label">Canvas Size</span>
+              <div className="preset-row">
+                {FORMATS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={`chip-btn ${brandSettings.format === f.id ? 'is-active' : ''}`}
+                    onClick={() => onUpdateBrand({ ...brandSettings, format: f.id })}
+                    title={`${f.label} (${f.width}x${f.height})`}
+                  >
+                    {f.ratio}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="control-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => onGenerateCurated(count, category)}
+              >
+                <Sparkles size={16} /> Generate {count} {count === 1 ? 'Post' : 'Posts'}
+              </button>
+              {brandSettings.geminiApiKey ? (
+                <button
+                  type="button"
+                  className="btn btn-accent-outline"
+                  disabled={isGeneratingAi}
+                  onClick={() => onGenerateAi(count, category)}
+                >
+                  <Wand2 size={15} /> {isGeneratingAi ? 'Writing...' : 'AI Write'}
+                </button>
+              ) : null}
+              <button type="button" className="btn btn-secondary" onClick={onOpenCustomModal}>
+                <Plus size={16} /> Custom
+              </button>
+            </div>
+          </div>
+
+          <div className="design-lock-row">
+            <button
+              type="button"
+              className={`lock-toggle ${brandSettings.lockDesign ? 'is-locked' : ''}`}
+              onClick={handleToggleLock}
+            >
+              {brandSettings.lockDesign ? <Lock size={14} /> : <Unlock size={14} />}
+              <span>
+                {brandSettings.lockDesign
+                  ? `Fixed Design Locked: ${lockedTpl.name}`
+                  : 'Design Unlocked (Mixed Styles)'}
+              </span>
+            </button>
+
+            <div className="template-strip" role="radiogroup" aria-label="Signature template selector">
+              {TEMPLATES.map((tpl) => {
+                const selected = brandSettings.lockedTemplateId === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={`tpl-thumb ${selected ? 'is-selected' : ''}`}
+                    onClick={() => handleTemplateSelect(tpl.id)}
+                    title={`${tpl.name} (${tpl.hindiName})`}
+                  >
+                    <img src={tpl.image} alt={tpl.name} />
+                    <span>{tpl.name.split(' ')[0]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* TODAY'S BATCH TAB */}
+        {activeTab === 'batch' && (
+          <section className="workspace-section">
+            <div className="batch-bar">
+              <div>
+                <h2>
+                  Today&apos;s Generated Batch <span className="muted-count">({batch.length})</span>
+                </h2>
+                <p className="batch-sub">
+                  Click <strong>Edit</strong> on any card to tweak quote text, fonts, caption, or hashtags live.
+                </p>
+              </div>
+              {batch.length > 0 && (
+                <div className="batch-bar-actions">
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={copyAllCaptions}>
+                    <Copy size={14} /> Copy All Captions
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={zipping}
+                    onClick={downloadAllZip}
+                  >
+                    <Download size={14} />
+                    {zipping ? 'Creating ZIP...' : `Download All ZIP (${batch.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={onClearBatch}
+                    title="Clear current batch"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {batch.length === 0 ? (
+              <div className="empty-state">
+                <Sparkles size={32} strokeWidth={1.5} />
+                <h3>Ready to create today&apos;s posts</h3>
+                <p>Choose 1 to 10 posts above and click Generate to create cohesive cards with captions.</p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => onGenerateCurated(count, category)}
+                >
+                  Generate {count} Fresh Posts
+                </button>
+              </div>
+            ) : (
+              <div className="posts-grid">
+                {batch.map((post, idx) => (
+                  <article
+                    key={post.id}
+                    className={`post-card ${selectedPostId === post.id ? 'is-focused' : ''} ${
+                      post.status === 'posted' ? 'is-posted' : ''
+                    }`}
+                  >
+                    <div className="post-card-media" onClick={() => setSelectedPostId(post.id)}>
+                      <QuoteCanvas post={post} brandSettings={brandSettings} scale={0.38} />
+                      <div className="post-card-badges">
+                        <span className="index-badge">#{String(idx + 1).padStart(2, '0')}</span>
+                        {post.status === 'posted' && (
+                          <span className="status-badge posted">
+                            <CheckCircle2 size={12} /> Posted
+                          </span>
+                        )}
+                      </div>
+                      <div className="media-hover-cta">
+                        <Edit3 size={15} /> Click to Edit Card &amp; Caption
+                      </div>
+                    </div>
+
+                    <div className="post-card-body">
+                      <p className="post-caption-preview">{post.caption}</p>
+                      <p className="post-tags-preview">{post.hashtags}</p>
+
+                      <div className="post-card-actions">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-xs"
+                          onClick={() => setSelectedPostId(post.id)}
+                        >
+                          <Edit3 size={13} /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-xs"
+                          onClick={() => copyFullCaption(post)}
+                        >
+                          {copiedId === post.id ? <Check size={13} /> : <Copy size={13} />}
+                          {copiedId === post.id ? 'Copied' : 'Caption'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-xs"
+                          onClick={() => downloadSinglePost(post, String(idx + 1).padStart(2, '0'))}
+                        >
+                          <Download size={13} /> PNG
+                        </button>
+                        <button
+                          type="button"
+                          className={`icon-btn-xs ${post.status === 'posted' ? 'is-done' : ''}`}
+                          onClick={() => onTogglePosted(post.id)}
+                          title={post.status === 'posted' ? 'Mark as Draft' : 'Mark as Posted'}
+                          aria-label={post.status === 'posted' ? 'Mark as Draft' : 'Mark as Posted'}
+                        >
+                          <CheckCircle2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* IG GRID PREVIEW TAB */}
+        {activeTab === 'grid' && (
+          <section className="workspace-section">
+            <div className="batch-bar">
+              <div>
+                <h2>Instagram 3-Column Grid Preview</h2>
+                <p className="batch-sub">
+                  Check how cohesive <strong>{brandSettings.handle}</strong> will look once your daily posts are published.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleToggleLock}
+              >
+                {brandSettings.lockDesign ? <Lock size={14} /> : <Unlock size={14} />}
+                {brandSettings.lockDesign ? 'Locked Grid Active' : 'Lock Grid Style'}
+              </button>
+            </div>
+
+            <div className="ig-mockup">
+              <div className="ig-profile-head">
+                <div className="ig-avatar">प्र</div>
+                <div className="ig-info">
+                  <div className="ig-username">{brandSettings.handle.replace(/^@/, '')}</div>
+                  <div className="ig-stats">
+                    <span><strong>{50 + library.filter((p) => p.status === 'posted').length}</strong> posts</span>
+                    <span><strong>44</strong> followers</span>
+                    <span><strong>1</strong> following</span>
+                  </div>
+                  <div className="ig-display">{brandSettings.displayName}</div>
+                  <p className="ig-bio">
+                    हर एहसास, हर सफ़र के लिए सच्चे हिंदी अल्फ़ाज़ ✍️
+                    <br />
+                    दैनिक प्रेरणा • शायरी • जीवन की बातें
+                  </p>
+                </div>
+              </div>
+
+              <div className="ig-grid-tabs">
+                <span className="is-active"><Grid size={16} /> POSTS</span>
+              </div>
+
+              <div className="ig-grid">
+                {igPreviewPosts.map((post) => (
+                  <button
+                    key={post.id}
+                    type="button"
+                    className="ig-tile"
+                    onClick={() => {
+                      setSelectedPostId(post.id);
+                    }}
+                    title="Click to edit this post"
+                  >
+                    <QuoteCanvas
+                      post={{ ...post, format: '1:1' }}
+                      brandSettings={{ ...brandSettings, format: '1:1' }}
+                      scale={0.32}
+                    />
+                  </button>
+                ))}
+                {igPreviewPosts.length === 0 && (
+                  <div className="ig-empty">Generate a batch to preview your cohesive Instagram feed.</div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* SAVED & POSTED LIBRARY TAB */}
+        {activeTab === 'library' && (
+          <section className="workspace-section">
+            <div className="batch-bar">
+              <div>
+                <h2>Saved &amp; Posted Archive</h2>
+                <p className="batch-sub">
+                  Every post you save or mark as posted stays here for quick re-download or caption edits.
+                </p>
+              </div>
+              <div className="preset-row">
+                {['all', 'posted', 'saved'].map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className={`chip-btn ${libraryFilter === f ? 'is-active' : ''}`}
+                    onClick={() => setLibraryFilter(f)}
+                  >
+                    {f === 'all' ? 'All' : f === 'posted' ? 'Posted ✓' : 'Saved'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredLibrary.length === 0 ? (
+              <div className="empty-state">
+                <Archive size={30} strokeWidth={1.5} />
+                <h3>No archived posts yet</h3>
+                <p>Click the checkmark (Mark Posted) or Save inside any post editor to build your archive.</p>
+              </div>
+            ) : (
+              <div className="posts-grid">
+                {filteredLibrary.map((post) => (
+                  <article key={post.id} className="post-card">
+                    <div className="post-card-media" onClick={() => setSelectedPostId(post.id)}>
+                      <QuoteCanvas post={post} brandSettings={brandSettings} scale={0.34} />
+                      <div className="post-card-badges">
+                        <span className={`status-badge ${post.status === 'posted' ? 'posted' : ''}`}>
+                          {post.status === 'posted' ? 'Posted ✓' : 'Saved'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="post-card-body">
+                      <p className="post-caption-preview">{post.caption}</p>
+                      <div className="post-card-actions">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-xs"
+                          onClick={() => setSelectedPostId(post.id)}
+                        >
+                          <Edit3 size={13} /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-xs"
+                          onClick={() => copyFullCaption(post)}
+                        >
+                          <Copy size={13} /> Caption
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-xs"
+                          onClick={() => downloadSinglePost(post)}
+                        >
+                          <Download size={13} /> PNG
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn-xs danger"
+                          onClick={() => onRemoveFromLibrary(post.id)}
+                          aria-label="Remove from archive"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+
+      {/* LIVE POST EDITOR DRAWER */}
+      {selectedPost && (
+        <div className="editor-backdrop" role="dialog" aria-modal="true" aria-label="Edit post">
+          <aside className="editor-drawer">
+            <div className="editor-header">
+              <div>
+                <p className="eyebrow">LIVE EDITOR</p>
+                <h3>Edit Quote, Design &amp; Caption</h3>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setSelectedPostId(null)}
+                aria-label="Close editor"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="editor-body">
+              <div className="editor-preview-pane">
+                <div className="editor-canvas-frame">
+                  <QuoteCanvas post={selectedPost} brandSettings={brandSettings} scale={0.58} />
+                </div>
+
+                <div className="editor-quick-bar">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => downloadSinglePost(selectedPost)}
+                  >
+                    <Download size={15} /> Download HD PNG
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => copyFullCaption(selectedPost)}
+                  >
+                    {copiedId === selectedPost.id ? <Check size={15} /> : <Copy size={15} />}
+                    {copiedId === selectedPost.id ? 'Copied!' : 'Copy Caption'}
+                  </button>
+                </div>
+
+                <div className="editor-quick-links">
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => onTogglePosted(selectedPost.id)}
+                  >
+                    <CheckCircle2 size={14} />
+                    {selectedPost.status === 'posted' ? 'Marked as Posted ✓' : 'Mark as Posted'}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => onSaveToLibrary(selectedPost)}
+                  >
+                    <Bookmark size={14} /> Save to Library
+                  </button>
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => onSwapQuote(selectedPost.id)}
+                  >
+                    <RefreshCw size={14} /> Swap Quote
+                  </button>
+                  <button
+                    type="button"
+                    className="text-btn danger-text"
+                    onClick={() => {
+                      onDeletePost(selectedPost.id);
+                      setSelectedPostId(null);
+                    }}
+                  >
+                    <Trash2 size={14} /> Delete
+                  </button>
+                </div>
+              </div>
+
+              <div className="editor-controls-pane">
+                <label className="field">
+                  <span>Hindi Quote Text (use Enter for poetic line breaks)</span>
+                  <textarea
+                    rows={4}
+                    className="hindi-input"
+                    value={selectedPost.text}
+                    onChange={(e) => onUpdatePost(selectedPost.id, { text: e.target.value })}
+                  />
+                </label>
+
+                <div className="field-row">
+                  <label className="field">
+                    <span>Top Page Label</span>
+                    <input
+                      type="text"
+                      value={selectedPost.topLabel ?? brandSettings.displayName}
+                      onChange={(e) => onUpdatePost(selectedPost.id, { topLabel: e.target.value })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Author / Signature</span>
+                    <input
+                      type="text"
+                      placeholder="Optional"
+                      value={selectedPost.author || ''}
+                      onChange={(e) => onUpdatePost(selectedPost.id, { author: e.target.value })}
+                    />
+                  </label>
+                </div>
+
+                <div className="field">
+                  <span>Signature Template (This Card)</span>
+                  <div className="template-strip compact">
+                    {TEMPLATES.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        className={`tpl-thumb ${
+                          (selectedPost.templateId || brandSettings.lockedTemplateId) === tpl.id
+                            ? 'is-selected'
+                            : ''
+                        }`}
+                        onClick={() => onUpdatePost(selectedPost.id, { templateId: tpl.id })}
+                      >
+                        <img src={tpl.image} alt={tpl.name} />
+                        <span>{tpl.name.split(' ')[0]}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="field-row">
+                  <label className="field">
+                    <span>Devanagari Font</span>
+                    <select
+                      value={selectedPost.fontId || brandSettings.fontId}
+                      onChange={(e) => onUpdatePost(selectedPost.id, { fontId: e.target.value })}
+                    >
+                      {FONTS.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="field">
+                    <span>Text Align</span>
+                    <div className="align-group">
+                      {[
+                        { id: 'left', icon: AlignLeft },
+                        { id: 'center', icon: AlignCenter },
+                        { id: 'right', icon: AlignRight },
+                      ].map(({ id, icon: Icon }) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className={`align-btn ${(selectedPost.align || 'center') === id ? 'is-active' : ''}`}
+                          onClick={() => onUpdatePost(selectedPost.id, { align: id })}
+                          aria-label={`Align ${id}`}
+                        >
+                          <Icon size={15} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="field-row">
+                  <label className="field">
+                    <span>Text Size ({Math.round((selectedPost.fontSizeScale ?? 1) * 100)}%)</span>
+                    <input
+                      type="range"
+                      min="0.72"
+                      max="1.32"
+                      step="0.04"
+                      value={selectedPost.fontSizeScale ?? brandSettings.fontSizeScale ?? 1}
+                      onChange={(e) =>
+                        onUpdatePost(selectedPost.id, { fontSizeScale: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Paper Brightness ({Math.round((selectedPost.tint ?? 0) * 100)}%)</span>
+                    <input
+                      type="range"
+                      min="-0.25"
+                      max="0.25"
+                      step="0.03"
+                      value={selectedPost.tint ?? 0}
+                      onChange={(e) =>
+                        onUpdatePost(selectedPost.id, { tint: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                </div>
+
+                <div className="toggle-row-inline">
+                  <label className="toggle-item">
+                    <input
+                      type="checkbox"
+                      checked={selectedPost.showHeader ?? brandSettings.showHeader}
+                      onChange={(e) => onUpdatePost(selectedPost.id, { showHeader: e.target.checked })}
+                    />
+                    <span>Header</span>
+                  </label>
+                  <label className="toggle-item">
+                    <input
+                      type="checkbox"
+                      checked={selectedPost.showQuoteMark ?? brandSettings.showQuoteMark}
+                      onChange={(e) => onUpdatePost(selectedPost.id, { showQuoteMark: e.target.checked })}
+                    />
+                    <span>Quote “</span>
+                  </label>
+                  <label className="toggle-item">
+                    <input
+                      type="checkbox"
+                      checked={selectedPost.showWatermark ?? brandSettings.showWatermark}
+                      onChange={(e) => onUpdatePost(selectedPost.id, { showWatermark: e.target.checked })}
+                    />
+                    <span>@handle</span>
+                  </label>
+                </div>
+
+                <hr className="editor-divider" />
+
+                <label className="field">
+                  <span>Instagram Caption (Ready to Edit)</span>
+                  <textarea
+                    rows={4}
+                    className="hindi-input"
+                    value={selectedPost.caption || ''}
+                    onChange={(e) => onUpdatePost(selectedPost.id, { caption: e.target.value })}
+                  />
+                </label>
+
+                <div className="field">
+                  <div className="field-label-bar">
+                    <span>Hashtags</span>
+                    <div className="inline-btns">
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => {
+                          const fixed = optimizeHashtags(selectedPost.hashtags, selectedPost.category);
+                          onUpdatePost(selectedPost.id, { hashtags: fixed });
+                          showToast('Hashtags optimized (#shayari fixed)');
+                        }}
+                      >
+                        <Sparkles size={13} /> Optimize
+                      </button>
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => copyTagsOnly(selectedPost)}
+                      >
+                        <Copy size={13} /> Copy Tags
+                      </button>
+                    </div>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={selectedPost.hashtags || ''}
+                    onChange={(e) => onUpdatePost(selectedPost.id, { hashtags: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
