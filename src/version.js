@@ -1,7 +1,7 @@
-export const APP_VERSION = '3.0.0';
+export const APP_VERSION = '4.0.0';
 export const APP_BUILD_DATE = '2026-12-23';
 export const LIVE_APP_URL = 'https://prernareels-studio.vercel.app';
-export const APK_DOWNLOAD_URL = `${LIVE_APP_URL}/PrernaReels-Studio-v3.0.apk`;
+export const APK_DOWNLOAD_URL = `${LIVE_APP_URL}/PrernaReels-Studio-v4.0-Native.apk`;
 export const BRAND_LOGO_URL = '/prernareels-logo.png';
 
 export async function checkForAppUpdate() {

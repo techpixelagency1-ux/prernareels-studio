@@ -3,11 +3,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/((?!templates/|assets/|favicon\\.svg|version\\.json|.*\\.apk$).*)", "destination": "/index.html" }
+    { "source": "/((?!templates/|assets/|favicon\\.(?:svg|png)|prernareels-logo\\.png|logo\\.jpg|version\\.json|quotes\\.json|.*\\.apk$).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
-      "source": "/version.json",
+      "source": "/(version|quotes)\\.json",
       "headers": [
         { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate" }
       ]
@@ -22,7 +22,7 @@
       "source": "/(.*)\\.apk",
       "headers": [
         { "key": "Content-Type", "value": "application/vnd.android.package-archive" },
-        { "key": "Content-Disposition", "value": "attachment; filename=\"PrernaReels-Studio-v3.0.apk\"" }
+        { "key": "Content-Disposition", "value": "attachment; filename=\"PrernaReels-Studio-v4.0-Native.apk\"" }
       ]
     }
   ]

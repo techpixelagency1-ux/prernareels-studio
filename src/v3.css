@@ -1613,6 +1613,12 @@ body {
 }
 
 @media (max-width: 760px) {
+  .hide-mobile {
+    display: none !important;
+  }
+  .v3-studio-shell {
+    overflow-x: hidden;
+  }
   .v3-topbar {
     padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
   }
