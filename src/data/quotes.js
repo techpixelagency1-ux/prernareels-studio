@@ -490,6 +490,20 @@ export const CURATED_QUOTES = [
   },
 ];
 
+export const DAILY_POST_SLOTS = [
+  { index: 0, time: '08:30 AM', label: 'Morning', category: 'motivation' },
+  { index: 1, time: '01:00 PM', label: 'Afternoon', category: 'zindagi' },
+  { index: 2, time: '06:30 PM', label: 'Evening', category: 'nazm' },
+  { index: 3, time: '09:30 PM', label: 'Night', category: 'dil' },
+];
+
+export const CAPTION_STYLES = [
+  { id: 'story', label: 'Story + Question' },
+  { id: 'punchy', label: 'Short + Save CTA' },
+  { id: 'hinglish', label: 'Hinglish + Share' },
+  { id: 'poetic', label: 'Emoji Comment CTA' },
+];
+
 export function generateSmartCaption(text, category = 'zindagi') {
   const firstLine = text.split('\n')[0]?.trim() || 'यह विचार';
   const prompts = {
@@ -502,3 +516,88 @@ export function generateSmartCaption(text, category = 'zindagi') {
   };
   return `${firstLine}...\n\n${prompts[category] || prompts.zindagi}`;
 }
+
+export function generateCaptionVariant(text, category = 'zindagi', styleIdx = 0, handle = '@prernareels') {
+  const firstLine = text.split('\n')[0]?.trim() || 'आज की बात';
+  const brandTag = handle || '@prernareels';
+  const variants = {
+    motivation: [
+      `${firstLine}…\n\nज़्यादातर लोग हार इसलिए मान लेते हैं क्योंकि नतीजे तुरंत नहीं दिखते। बस आज का दिन पूरी ईमानदारी से गुज़ारिए — आपका कल बदल रहा है।\n\nक्या आप आज के लिए तैयार हैं? कमेंट में "YES" लिखें।`,
+      `थोड़ा रुकिए और इसे दोबारा पढ़िए ✍️\n\nये पोस्ट तब काम आएगा जब हिम्मत कम लगे — इसे अभी सेव कर लें।\nरोज़ नई प्रेरणा के लिए फ़ॉलो करें ${brandTag}`,
+      `Jo log chupchap mehnat karte hain, ek din unka waqt sabko jawab deta hai. Agar ye line pasand aayi ho toh apne us dost ko share karo jise aaj thoda push chahiye!`,
+      `${firstLine}…\n\nअगर इस लाइन ने थोड़ी भी ऊर्जा दी हो, तो कमेंट में "🔥" या "💫" ज़रूर छोड़ें।`,
+    ],
+    dil: [
+      `${firstLine}…\n\nकुछ बातें हम किसी से कह नहीं पाते, बस दिल के एक कोने में रख लेते हैं और मुस्कुराते रहते हैं।\n\nक्या आपके साथ भी ऐसा हुआ है? कमेंट में बताएं।`,
+      `जो बात दिल से निकलती है, वो सीधे दिल तक पहुँचती है 🤍\n\nअच्छा लगा हो तो इसे सेव करें और ${brandTag} को फ़ॉलो करें।`,
+      `Sach kaha na? Har koi samajhne wala nahi hota, aur jo samajhte hain wo bina kahe khamoshi padh lete hain. Share karo kisi apne ke saath.`,
+      `एक सच्ची बात जो शायद आज किसी को सुनने की ज़रूरत थी…\n\nमहसूस हुआ हो तो कमेंट में "❤️" लिखें।`,
+    ],
+    khamoshi: [
+      `${firstLine}…\n\nअक्सर सबसे शांत लोग अपने अंदर सबसे बड़ी लड़ाई लड़ रहे होते हैं। थोड़ा वक़्त निकालकर ख़ुद का हाल भी पूछ लिया कीजिए।\n\nसहमत हैं? कमेंट में अपनी राय लिखें।`,
+      `भीड़ में भी ख़ामोशी ढूँढ़ने वालों के लिए 🌙\n\nइस पोस्ट को सेव रखें — रात को दोबारा पढ़ना। फ़ॉलो करें ${brandTag}`,
+      `Kabhi kabhi chup rehna hi sabse behtar jawab hota hai. Safaiyan dene se sukoon kam hota hai. Relate karte ho toh save aur share zaroor karo.`,
+      `ख़ामोशी बोलती बहुत है, बस सुनने वाला चाहिए…\n\nअगर दिल को छुआ हो तो कमेंट में "🌙" भेजें।`,
+    ],
+    zindagi: [
+      `${firstLine}…\n\nवक़्त के साथ समझ आ ही जाता है कि ज़िंदगी किताबों से ज़्यादा तजुर्बों से सिखाती है। हर दौर एक नया सबक़ लेकर आता है।\n\nआपकी ज़िंदगी का सबसे बड़ा सबक़ क्या रहा?`,
+      `ज़िंदगी का एक सीधा सच — इसे अभी सेव कर लें 📌\n\nरोज़ सच्ची और गहरी बातों के लिए जुड़िए ${brandTag} से।`,
+      `Simple si baat hai: jitni kam expectations, utna zyada sukoon. Is post ko apne close friend ya story par share karo.`,
+      `${firstLine}…\n\nअगर बात सच लगी हो तो कमेंट में "💯" ज़रूर लिखें।`,
+    ],
+    aatmasamman: [
+      `${firstLine}…\n\nप्यार, दोस्ती और रिश्ते सब ज़रूरी हैं — लेकिन कभी भी अपने आत्मसम्मान की क़ीमत पर नहीं। ख़ुद की क़द्र पहले करना सीखिए।\n\nसहमत हैं? कमेंट में "YES" लिखें।`,
+      `अपनी क़ीमत ख़ुद पहचानो, दुनिया बाद में मानेगी 👑\n\nइसे सेव करके रखें और फ़ॉलो करें ${brandTag}`,
+      `Self-respect se bada kuch nahi hota. Jahan izzat na mile wahan se chupchap aage badhna hi maturity hai. Tag karo someone who needs this reminder.`,
+      `अब हर किसी को सफ़ाई देना बंद करो…\n\nअगर सहमत हैं तो कमेंट में "💯" छोड़ें।`,
+    ],
+    nazm: [
+      `${firstLine}…\n\nकुछ शामें और कुछ अल्फ़ाज़ देर तक मन में ठहर जाते हैं। चाय की तरह धीरे-धीरे पढ़िए और सुकून महसूस कीजिए।\n\nऐसी कौन सी याद है जो आज भी ताज़ा है?`,
+      `अल्फ़ाज़ जो काग़ज़ पर उतरकर सुकून बन जाएं ✒️\n\nइस नज़्म को सेव करें और रोज़ ऐसी कविता के लिए जुड़ें ${brandTag}`,
+      `Kuch baatein shayarana hi achhi lagti hain — seedhi bhi aur gehri bhi. Agar sukoon mila ho toh story par lagao ya kisi khaas ko bhejo.`,
+      `${firstLine}…\n\nअगर इस नज़्म ने मन शांत किया हो, तो कमेंट में "🤍" लिखें।`,
+    ],
+  };
+
+  const list = variants[category] || variants.zindagi;
+  return list[Math.abs(styleIdx) % list.length];
+}
+
+const EXTRA_GROWTH_TAGS = [
+  '#hindithoughts',
+  '#instashayari',
+  '#hindiwriters',
+  '#suvichar',
+  '#hindipoems',
+  '#dailyquotes',
+  '#truelines',
+  '#deepthoughts',
+  '#explorepage',
+  '#reelsindia',
+  '#shayarioftheday',
+  '#hindistatus',
+  '#hearttouching',
+  '#zindagikibaatein',
+  '#feelingsquote',
+];
+
+export function rotateHashtags(category = 'zindagi', handle = '@prernareels', seed = 0) {
+  const brandTag = `#${String(handle || 'prernareels').replace(/[^a-z0-9_]/gi, '').toLowerCase() || 'prernareels'}`;
+  const catTags = (CATEGORY_HASHTAGS[category] || CATEGORY_HASHTAGS.zindagi)
+    .split(/\s+/)
+    .map((t) => t.trim().toLowerCase())
+    .filter((t) => t.startsWith('#') && t !== '#prernareels' && t !== brandTag);
+
+  const rotatedExtra = [];
+  for (let i = 0; i < EXTRA_GROWTH_TAGS.length; i++) {
+    rotatedExtra.push(EXTRA_GROWTH_TAGS[(i + seed * 3) % EXTRA_GROWTH_TAGS.length]);
+  }
+
+  const merged = [brandTag, '#shayari', '#hindiquotes'];
+  for (const tag of [...catTags.slice(seed % Math.max(1, catTags.length)), ...catTags, ...rotatedExtra]) {
+    if (!merged.includes(tag)) merged.push(tag);
+    if (merged.length >= 11) break;
+  }
+  return merged.join(' ');
+}
+

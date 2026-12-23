@@ -5,10 +5,17 @@ import StudioView from './components/StudioView';
 import CustomQuoteModal from './components/CustomQuoteModal';
 import SettingsModal from './components/SettingsModal';
 import AccountsModal from './components/AccountsModal';
-import { CURATED_QUOTES } from './data/quotes';
+import UpdateBanner from './components/UpdateBanner';
+import {
+  CURATED_QUOTES,
+  DAILY_POST_SLOTS,
+  generateCaptionVariant,
+  rotateHashtags,
+} from './data/quotes';
 import { TEMPLATES } from './data/templates';
 import { generateQuotesWithGemini } from './utils/aiGenerator';
 import { isNativeApp } from './utils/nativeShare';
+import { checkForAppUpdate } from './version';
 import {
   createDefaultAccount,
   deleteAccountData,
@@ -26,6 +33,14 @@ import {
   recordPostedStreak,
 } from './utils/storage';
 
+function getTodayIST() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
 function shuffleArray(list) {
   const arr = [...list];
   for (let i = arr.length - 1; i > 0; i--) {
@@ -35,18 +50,50 @@ function shuffleArray(list) {
   return arr;
 }
 
-function buildPostInstance(quote, brandSettings, index = 0) {
+function pickBalancedDailyQuotes(count, category, usedIds) {
+  let nextUsed = [...usedIds];
+  const picked = [];
+  const usedInBatch = new Set();
+
+  for (let i = 0; i < count; i++) {
+    const slotCat = category === 'all' && count === 4 ? DAILY_POST_SLOTS[i]?.category : category;
+    const pool =
+      !slotCat || slotCat === 'all'
+        ? CURATED_QUOTES
+        : CURATED_QUOTES.filter((q) => q.category === slotCat);
+    let candidates = pool.filter((q) => !nextUsed.includes(q.id) && !usedInBatch.has(q.id));
+    if (candidates.length === 0) {
+      candidates = pool.filter((q) => !usedInBatch.has(q.id));
+    }
+    if (candidates.length === 0) {
+      candidates = CURATED_QUOTES.filter((q) => !usedInBatch.has(q.id));
+    }
+    const choice = candidates[Math.floor(Math.random() * candidates.length)] || CURATED_QUOTES[i % CURATED_QUOTES.length];
+    picked.push(choice);
+    usedInBatch.add(choice.id);
+    if (!nextUsed.includes(choice.id)) nextUsed.push(choice.id);
+  }
+
+  return { picked, nextUsed };
+}
+
+function buildPostInstance(quote, brandSettings, index = 0, useSlots = true) {
   const templateId = brandSettings.lockDesign
     ? brandSettings.lockedTemplateId
     : quote.suggestedTemplate || TEMPLATES[index % TEMPLATES.length].id;
+
+  const slot = useSlots ? DAILY_POST_SLOTS[index % DAILY_POST_SLOTS.length] : null;
+  const brandTags = rotateHashtags(quote.category, brandSettings.handle, index);
 
   return {
     id: `${quote.id}-${Date.now()}-${index}`,
     quoteId: quote.id,
     category: quote.category,
     text: quote.text,
-    caption: quote.caption,
-    hashtags: quote.hashtags,
+    caption: quote.caption || generateCaptionVariant(quote.text, quote.category, index % 4, brandSettings.handle),
+    captionStyleIdx: 0,
+    hashtagSeed: index,
+    hashtags: brandTags,
     author: brandSettings.defaultAuthor || '',
     templateId,
     fontId: brandSettings.fontId,
@@ -55,15 +102,18 @@ function buildPostInstance(quote, brandSettings, index = 0) {
     fontSizeScale: brandSettings.fontSizeScale,
     tint: 0,
     status: 'draft',
+    slotTime: slot ? slot.time : '',
+    slotLabel: slot ? slot.label : '',
     createdAt: new Date().toISOString(),
     source: quote.source || 'curated',
   };
 }
 
-function initBatchForAccount(account) {
-  const existing = loadCurrentBatch(account.id);
-  if (Array.isArray(existing) && existing.length > 0) return existing;
-  return CURATED_QUOTES.slice(0, 3).map((q, idx) => buildPostInstance(q, account, idx));
+function buildInitialBatchForAccount(account, existingUsed = []) {
+  const count = account.dailyCount || 4;
+  const { picked, nextUsed } = pickBalancedDailyQuotes(count, account.defaultCategory || 'all', existingUsed);
+  const posts = picked.map((q, idx) => buildPostInstance(q, account, idx, count === 4));
+  return { posts, nextUsed };
 }
 
 export default function App() {
@@ -75,13 +125,26 @@ export default function App() {
     [accounts, activeAccountId]
   );
 
-  // Open directly into Studio on the native Android APK for instant productivity
+  // Open directly into Studio on the native Android APK for instant daily posting
   const [view, setView] = useState(() => {
     if (isNativeApp()) return 'studio';
     return window.location.hash === '#studio' ? 'studio' : 'landing';
   });
 
-  const [batch, setBatch] = useState(() => initBatchForAccount(activeAccount));
+  const [batch, setBatch] = useState(() => {
+    const today = getTodayIST();
+    const existing = loadCurrentBatch(activeAccount.id);
+    if (
+      Array.isArray(existing) &&
+      existing.length > 0 &&
+      activeAccount.lastAutoBatchDate === today
+    ) {
+      return existing;
+    }
+    const { posts } = buildInitialBatchForAccount(activeAccount, loadUsedIds(activeAccount.id));
+    return posts;
+  });
+
   const [library, setLibrary] = useState(() => loadLibrary(activeAccount.id));
   const [usedIds, setUsedIds] = useState(() => loadUsedIds(activeAccount.id));
   const [streak, setStreak] = useState(() => loadStreak(activeAccount.id));
@@ -89,13 +152,48 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountsModalOpen, setAccountsModalOpen] = useState(false);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [toast, setToast] = useState('');
+
+  // Mark today's auto-batch date so the 4-post daily plan stays intact until tomorrow
+  useEffect(() => {
+    const today = getTodayIST();
+    if (activeAccount.lastAutoBatchDate !== today) {
+      setAccounts((prev) =>
+        prev.map((acc) =>
+          acc.id === activeAccount.id ? { ...acc, lastAutoBatchDate: today } : acc
+        )
+      );
+    }
+  }, [activeAccount.id, activeAccount.lastAutoBatchDate]);
 
   useEffect(() => {
     if (isNativeApp()) {
       StatusBar.setStyle({ style: Style.Light }).catch(() => {});
       StatusBar.setBackgroundColor({ color: '#fcfaf7' }).catch(() => {});
     }
+  }, []);
+
+  // Silent in-app update check on launch & when user returns to app
+  useEffect(() => {
+    let mounted = true;
+    const runCheck = async () => {
+      const result = await checkForAppUpdate();
+      if (mounted && result.updateAvailable) {
+        setUpdateInfo(result);
+      }
+    };
+    runCheck();
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') runCheck();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      mounted = false;
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   useEffect(() => {
@@ -121,7 +219,21 @@ export default function App() {
   const showToast = (msg) => {
     setToast(msg);
     window.clearTimeout(window.__prernaToastTimer);
-    window.__prernaToastTimer = window.setTimeout(() => setToast(''), 2700);
+    window.__prernaToastTimer = window.setTimeout(() => setToast(''), 2800);
+  };
+
+  const handleManualUpdateCheck = async () => {
+    setCheckingUpdate(true);
+    const result = await checkForAppUpdate();
+    setCheckingUpdate(false);
+    if (result.offline) {
+      showToast('Offline — connect to internet to check updates');
+    } else if (result.updateAvailable) {
+      setUpdateInfo(result);
+      showToast(`New version v${result.latestVersion} ready!`);
+    } else {
+      showToast(`You are on the latest version (v${result.currentVersion})`);
+    }
   };
 
   const updateActiveAccount = (nextBrandOrPatch) => {
@@ -146,20 +258,34 @@ export default function App() {
     if (accountId === activeAccount.id) return;
     const nextAcc = accounts.find((a) => a.id === accountId);
     if (!nextAcc) return;
+    const today = getTodayIST();
+    const existingBatch = loadCurrentBatch(accountId);
+    const nextUsedIds = loadUsedIds(accountId);
+
     setActiveAccountId(accountId);
-    setBatch(initBatchForAccount(nextAcc));
     setLibrary(loadLibrary(accountId));
-    setUsedIds(loadUsedIds(accountId));
     setStreak(loadStreak(accountId));
+
+    if (Array.isArray(existingBatch) && existingBatch.length > 0 && nextAcc.lastAutoBatchDate === today) {
+      setBatch(existingBatch);
+      setUsedIds(nextUsedIds);
+    } else {
+      const { posts, nextUsed } = buildInitialBatchForAccount(nextAcc, nextUsedIds);
+      setBatch(posts);
+      setUsedIds(nextUsed);
+      handleUpdateAccountById(accountId, { lastAutoBatchDate: today });
+    }
   };
 
   const handleAddAccount = (overrides) => {
-    const newAcc = createDefaultAccount(overrides);
+    const today = getTodayIST();
+    const newAcc = createDefaultAccount({ dailyCount: 4, lastAutoBatchDate: today, ...overrides });
+    const { posts, nextUsed } = buildInitialBatchForAccount(newAcc, []);
     setAccounts((prev) => [...prev, newAcc]);
     setActiveAccountId(newAcc.id);
-    setBatch(CURATED_QUOTES.slice(0, 3).map((q, idx) => buildPostInstance(q, newAcc, idx)));
+    setBatch(posts);
     setLibrary([]);
-    setUsedIds([]);
+    setUsedIds(nextUsed);
     setStreak({ count: 0, lastDate: null, totalPosted: 0 });
   };
 
@@ -171,7 +297,8 @@ export default function App() {
     if (activeAccountId === accountId) {
       const next = remaining[0];
       setActiveAccountId(next.id);
-      setBatch(initBatchForAccount(next));
+      const existing = loadCurrentBatch(next.id);
+      setBatch(existing.length > 0 ? existing : buildInitialBatchForAccount(next, []).posts);
       setLibrary(loadLibrary(next.id));
       setUsedIds(loadUsedIds(next.id));
       setStreak(loadStreak(next.id));
@@ -198,33 +325,18 @@ export default function App() {
     showToast('Fixed signature design applied');
   };
 
-  const handleGenerateCurated = (count = 3, category = 'all') => {
-    const pool =
-      category === 'all'
-        ? CURATED_QUOTES
-        : CURATED_QUOTES.filter((q) => q.category === category);
-
-    let fresh = pool.filter((q) => !usedIds.includes(q.id));
-    let nextUsed = [...usedIds];
-
-    if (fresh.length < count) {
-      fresh = [...pool];
-      nextUsed = nextUsed.filter((id) => !pool.some((p) => p.id === id));
-    }
-
-    const picked = shuffleArray(fresh).slice(0, count);
-    const newPosts = picked.map((q, idx) => buildPostInstance(q, activeAccount, idx));
-
-    picked.forEach((q) => {
-      if (!nextUsed.includes(q.id)) nextUsed.push(q.id);
-    });
+  const handleGenerateCurated = (count = 4, category = 'all') => {
+    const { picked, nextUsed } = pickBalancedDailyQuotes(count, category, usedIds);
+    const shuffled = category === 'all' && count === 4 ? picked : shuffleArray(picked);
+    const newPosts = shuffled.map((q, idx) => buildPostInstance(q, activeAccount, idx, count === 4));
 
     setUsedIds(nextUsed);
     setBatch(newPosts);
-    showToast(`Generated ${newPosts.length} fresh ${newPosts.length === 1 ? 'post' : 'posts'} for ${activeAccount.handle}`);
+    updateActiveAccount({ lastAutoBatchDate: getTodayIST() });
+    showToast(`Generated ${newPosts.length} fresh ${newPosts.length === 1 ? 'post' : 'posts'} with captions & tags`);
   };
 
-  const handleGenerateAi = async (count = 3, category = 'all') => {
+  const handleGenerateAi = async (count = 4, category = 'all') => {
     setIsGeneratingAi(true);
     try {
       const generated = await generateQuotesWithGemini({
@@ -233,8 +345,9 @@ export default function App() {
         category,
         existingTexts: batch.map((p) => p.text),
       });
-      const newPosts = generated.map((q, idx) => buildPostInstance(q, activeAccount, idx));
+      const newPosts = generated.map((q, idx) => buildPostInstance(q, activeAccount, idx, count === 4));
       setBatch(newPosts);
+      updateActiveAccount({ lastAutoBatchDate: getTodayIST() });
       showToast(`AI created ${newPosts.length} fresh Hindi posts`);
     } catch (err) {
       showToast(err.message || 'AI generation failed');
@@ -253,6 +366,7 @@ export default function App() {
     showToast('Post removed from batch');
   };
 
+  // Regenerate quote + caption + hashtags for ONE card while preserving its design & posting time slot
   const handleSwapQuote = (postId) => {
     const target = batch.find((p) => p.id === postId) || library.find((p) => p.id === postId);
     const cat = target?.category;
@@ -263,14 +377,43 @@ export default function App() {
     const choices = pool.length > 0 ? pool : fallbackPool;
     const nextQuote = choices[Math.floor(Math.random() * choices.length)];
     if (!nextQuote) return;
+    const nextSeed = (target?.hashtagSeed || 0) + 1;
+    const styleIdx = ((target?.captionStyleIdx || 0) + 1) % 4;
     handleUpdatePost(postId, {
       quoteId: nextQuote.id,
       text: nextQuote.text,
-      caption: nextQuote.caption,
-      hashtags: nextQuote.hashtags,
+      caption: generateCaptionVariant(nextQuote.text, nextQuote.category, styleIdx, activeAccount.handle),
+      captionStyleIdx: styleIdx,
+      hashtagSeed: nextSeed,
+      hashtags: rotateHashtags(nextQuote.category, activeAccount.handle, nextSeed),
       category: nextQuote.category,
     });
-    showToast('Swapped with a fresh quote & caption');
+    showToast('Regenerated quote, caption & hashtags ✓');
+  };
+
+  // Regenerate ONLY the caption (cycles across 4 high-engagement growth styles)
+  const handleRegenerateCaption = (postId) => {
+    const target = batch.find((p) => p.id === postId) || library.find((p) => p.id === postId);
+    if (!target) return;
+    const nextIdx = ((target.captionStyleIdx || 0) + 1) % 4;
+    const nextCaption = generateCaptionVariant(
+      target.text,
+      target.category || 'zindagi',
+      nextIdx,
+      activeAccount.handle
+    );
+    handleUpdatePost(postId, { caption: nextCaption, captionStyleIdx: nextIdx });
+    showToast('New growth caption generated ✓');
+  };
+
+  // Regenerate fresh rotated hashtags tailored to active page handle
+  const handleRegenerateHashtags = (postId) => {
+    const target = batch.find((p) => p.id === postId) || library.find((p) => p.id === postId);
+    if (!target) return;
+    const nextSeed = (target.hashtagSeed || 0) + 1;
+    const nextTags = rotateHashtags(target.category || 'zindagi', activeAccount.handle, nextSeed);
+    handleUpdatePost(postId, { hashtags: nextTags, hashtagSeed: nextSeed });
+    showToast('Fresh hashtags generated ✓');
   };
 
   const handleTogglePosted = (postId) => {
@@ -325,6 +468,8 @@ export default function App() {
 
   return (
     <>
+      <UpdateBanner updateInfo={updateInfo} onDismiss={() => setUpdateInfo(null)} />
+
       {view === 'landing' ? (
         <LandingView
           brandSettings={activeAccount}
@@ -347,6 +492,8 @@ export default function App() {
           onUpdatePost={handleUpdatePost}
           onDeletePost={handleDeletePost}
           onSwapQuote={handleSwapQuote}
+          onRegenerateCaption={handleRegenerateCaption}
+          onRegenerateHashtags={handleRegenerateHashtags}
           onTogglePosted={handleTogglePosted}
           onSaveToLibrary={handleSaveToLibrary}
           onRemoveFromLibrary={handleRemoveFromLibrary}
@@ -357,6 +504,8 @@ export default function App() {
           }}
           onOpenCustomModal={() => setCustomModalOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onCheckUpdate={handleManualUpdateCheck}
+          checkingUpdate={checkingUpdate}
           onBackToLanding={backToLanding}
           showToast={showToast}
         />
@@ -392,6 +541,9 @@ export default function App() {
         usedCount={usedIds.length}
         totalQuotes={CURATED_QUOTES.length}
         onResetHistory={handleResetHistory}
+        onCheckUpdate={handleManualUpdateCheck}
+        checkingUpdate={checkingUpdate}
+        updateInfo={updateInfo}
       />
 
       {toast && (

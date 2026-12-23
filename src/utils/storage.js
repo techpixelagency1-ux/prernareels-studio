@@ -34,8 +34,9 @@ export const DEFAULT_BRAND_SETTINGS = {
   fontSizeScale: 1,
   defaultAuthor: '',
   geminiApiKey: '',
-  dailyCount: 3,
+  dailyCount: 4,
   defaultCategory: 'all',
+  lastAutoBatchDate: '',
   // Optional official Meta Instagram Graph API fields (Business/Creator account linked to FB Page)
   igUserId: '',
   igAccessToken: '',

@@ -3,6 +3,17 @@
   "appName": "PrernaReels Studio",
   "webDir": "dist",
   "backgroundColor": "#f6f2ec",
+  "server": {
+    "url": "https://prernareels-studio.vercel.app",
+    "errorPath": "offline.html",
+    "cleartext": false,
+    "allowNavigation": [
+      "prernareels-studio.vercel.app",
+      "*.vercel.app",
+      "fonts.googleapis.com",
+      "fonts.gstatic.com"
+    ]
+  },
   "android": {
     "backgroundColor": "#f6f2ec",
     "allowMixedContent": false,

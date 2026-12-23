@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { X, Copy, Check, RotateCcw, KeyRound, ShieldCheck } from 'lucide-react';
+import { X, Copy, Check, RotateCcw, KeyRound, ShieldCheck, RefreshCw } from 'lucide-react';
+import { APP_VERSION, applyLiveUpdate } from '../version';
 
 const IMPROVED_BIO = `हर एहसास, हर सफ़र के लिए सच्चे हिंदी अल्फ़ाज़ ✍️
 दैनिक प्रेरणा • शायरी • जीवन की बातें
@@ -13,6 +14,9 @@ export default function SettingsModal({
   usedCount,
   totalQuotes,
   onResetHistory,
+  onCheckUpdate,
+  checkingUpdate,
+  updateInfo,
 }) {
   const [draft, setDraft] = useState(brandSettings);
   const [copiedBio, setCopiedBio] = useState(false);
@@ -151,6 +155,36 @@ export default function SettingsModal({
             <button type="button" className="btn btn-ghost btn-sm" onClick={onResetHistory}>
               <RotateCcw size={14} /> Reset Used History
             </button>
+          </div>
+
+          <div className="info-box">
+            <div className="info-box-head">
+              <span className="inline-flex-center">
+                <RefreshCw size={15} className={checkingUpdate ? 'spin' : ''} />
+                Live In-App Updates (No Reinstall Needed)
+              </span>
+              <span className="muted-badge">v{APP_VERSION}</span>
+            </div>
+            <p className="info-note">
+              This app automatically fetches new designs, quotes, and features directly from Vercel without needing to reinstall the APK.
+            </p>
+            <div className="inline-btns">
+              {updateInfo?.updateAvailable ? (
+                <button type="button" className="btn btn-primary btn-sm" onClick={applyLiveUpdate}>
+                  <RefreshCw size={14} /> Install Update v{updateInfo.latestVersion}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={onCheckUpdate}
+                  disabled={checkingUpdate}
+                >
+                  <RefreshCw size={14} className={checkingUpdate ? 'spin' : ''} />
+                  {checkingUpdate ? 'Checking...' : 'Check for Update'}
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="modal-footer">

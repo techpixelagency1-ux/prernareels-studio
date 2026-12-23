@@ -41,7 +41,7 @@ import {
 } from '../utils/nativeShare';
 import { publishToInstagramGraph } from '../utils/instagramService';
 
-const COUNT_PRESETS = [1, 2, 3, 5, 10];
+const COUNT_PRESETS = [1, 2, 4, 6, 10];
 
 export default function StudioView({
   accounts = [],
@@ -58,6 +58,8 @@ export default function StudioView({
   onUpdatePost,
   onDeletePost,
   onSwapQuote,
+  onRegenerateCaption,
+  onRegenerateHashtags,
   onTogglePosted,
   onSaveToLibrary,
   onRemoveFromLibrary,
@@ -65,12 +67,14 @@ export default function StudioView({
   onClearBatch,
   onOpenCustomModal,
   onOpenSettings,
+  onCheckUpdate,
+  checkingUpdate,
   onBackToLanding,
   showToast,
 }) {
   const [activeTab, setActiveTab] = useState('batch'); // 'batch' | 'grid' | 'library'
   const [selectedPostId, setSelectedPostId] = useState(null);
-  const [count, setCount] = useState(brandSettings.dailyCount || 3);
+  const [count, setCount] = useState(brandSettings.dailyCount || 4);
   const [category, setCategory] = useState(brandSettings.defaultCategory || 'all');
   const [copiedId, setCopiedId] = useState(null);
   const [sharingId, setSharingId] = useState(null);
@@ -341,6 +345,16 @@ export default function StudioView({
           </button>
           <button
             type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onCheckUpdate}
+            disabled={checkingUpdate}
+            title="Check for live in-app update"
+            aria-label="Check for update"
+          >
+            <RefreshCw size={15} className={checkingUpdate ? 'spin' : ''} />
+          </button>
+          <button
+            type="button"
             className="btn btn-secondary btn-sm"
             onClick={onOpenSettings}
             aria-label="Brand settings"
@@ -479,14 +493,25 @@ export default function StudioView({
             <div className="batch-bar">
               <div>
                 <h2>
-                  {brandSettings.handle} Batch <span className="muted-count">({batch.length})</span>
+                  Today&apos;s {batch.length || count}-Post Plan{' '}
+                  <span className="muted-count">
+                    ({batch.filter((p) => p.status === 'posted').length}/{batch.length} posted)
+                  </span>
                 </h2>
                 <p className="batch-sub">
-                  Tap <strong>Share</strong> to send HD PNG + copied caption directly to Instagram, or <strong>Edit</strong> to customize.
+                  Auto-planned for <strong>{brandSettings.handle}</strong> peak India times. Tap <strong>↻</strong> on any card to regenerate quote + caption + hashtags.
                 </p>
               </div>
               {batch.length > 0 && (
                 <div className="batch-bar-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onGenerateCurated(count, category)}
+                    title="Regenerate whole daily batch with fresh quotes and captions"
+                  >
+                    <RefreshCw size={14} /> Regenerate All
+                  </button>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={copyAllCaptions}>
                     <Copy size={14} /> Copy All
                   </button>
@@ -515,7 +540,7 @@ export default function StudioView({
               <div className="empty-state">
                 <Sparkles size={32} strokeWidth={1.5} />
                 <h3>Ready for {brandSettings.handle}</h3>
-                <p>Choose 1 to 10 posts above and tap Generate to create cohesive cards with captions.</p>
+                <p>Tap below to auto-create 4 balanced daily posts with peak India posting times, captions, and hashtags.</p>
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -536,12 +561,17 @@ export default function StudioView({
                     <div className="post-card-media" onClick={() => setSelectedPostId(post.id)}>
                       <QuoteCanvas post={post} brandSettings={brandSettings} scale={0.38} />
                       <div className="post-card-badges">
-                        <span className="index-badge">#{String(idx + 1).padStart(2, '0')}</span>
-                        {post.status === 'posted' && (
+                        <span className="index-badge">
+                          #{String(idx + 1).padStart(2, '0')}
+                          {post.slotTime ? ` · ${post.slotTime}` : ''}
+                        </span>
+                        {post.status === 'posted' ? (
                           <span className="status-badge posted">
                             <CheckCircle2 size={12} /> Posted
                           </span>
-                        )}
+                        ) : post.slotLabel ? (
+                          <span className="status-badge slot">{post.slotLabel}</span>
+                        ) : null}
                       </div>
                       <div className="media-hover-cta">
                         <Edit3 size={14} /> Tap to Edit Card &amp; Caption
@@ -579,11 +609,11 @@ export default function StudioView({
                         <button
                           type="button"
                           className="icon-btn-xs"
-                          onClick={() => downloadSinglePost(post, String(idx + 1).padStart(2, '0'))}
-                          title="Save HD PNG"
-                          aria-label="Save HD PNG"
+                          onClick={() => onSwapQuote(post.id)}
+                          title="Regenerate quote, caption & hashtags"
+                          aria-label="Regenerate this post"
                         >
-                          <Download size={14} />
+                          <RefreshCw size={13} />
                         </button>
                         <button
                           type="button"
@@ -1049,20 +1079,36 @@ export default function StudioView({
 
                 <hr className="editor-divider" />
 
-                <label className="field">
-                  <span>Instagram Caption (Ready to Edit)</span>
+                <div className="field">
+                  <div className="field-label-bar">
+                    <span>Instagram Caption (Ready to Edit)</span>
+                    <button
+                      type="button"
+                      className="text-btn"
+                      onClick={() => onRegenerateCaption(selectedPost.id)}
+                    >
+                      <RefreshCw size={13} /> New Caption
+                    </button>
+                  </div>
                   <textarea
                     rows={4}
                     className="hindi-input"
                     value={selectedPost.caption || ''}
                     onChange={(e) => onUpdatePost(selectedPost.id, { caption: e.target.value })}
                   />
-                </label>
+                </div>
 
                 <div className="field">
                   <div className="field-label-bar">
                     <span>Hashtags</span>
                     <div className="inline-btns">
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => onRegenerateHashtags(selectedPost.id)}
+                      >
+                        <RefreshCw size={13} /> New Tags
+                      </button>
                       <button
                         type="button"
                         className="text-btn"
@@ -1079,7 +1125,7 @@ export default function StudioView({
                         className="text-btn"
                         onClick={() => copyTagsOnly(selectedPost)}
                       >
-                        <Copy size={13} /> Copy Tags
+                        <Copy size={13} /> Copy
                       </button>
                     </div>
                   </div>

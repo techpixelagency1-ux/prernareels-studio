@@ -1141,10 +1141,23 @@ a {
   border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.post-card-actions .btn-xs {
+  padding: 5px 8px;
+  font-size: 12px;
+  gap: 4px;
 }
 
 .post-card-actions .icon-btn-xs {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.post-card-actions .icon-btn-xs:first-of-type {
   margin-left: auto;
 }
 
@@ -2021,4 +2034,50 @@ a {
     bottom: calc(78px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* ==================== LIVE UPDATE BANNER & SLOT BADGE ==================== */
+.update-banner {
+  position: sticky;
+  top: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  background: var(--ink);
+  color: #f6efe4;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.update-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-banner-text svg {
+  color: #f0c26b;
+  flex-shrink: 0;
+}
+
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-banner .icon-btn-xs {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f6efe4;
+}
+
+.status-badge.slot {
+  background: rgba(158, 71, 56, 0.88);
+  color: #fffdf9;
+}
+
 
