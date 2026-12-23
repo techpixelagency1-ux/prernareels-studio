@@ -17,6 +17,8 @@ export default function SettingsModal({
   onCheckUpdate,
   checkingUpdate,
   updateInfo,
+  onOpenAppLock,
+  lockEnabled,
 }) {
   const [draft, setDraft] = useState(brandSettings);
   const [copiedBio, setCopiedBio] = useState(false);
@@ -155,6 +157,23 @@ export default function SettingsModal({
             <button type="button" className="btn btn-ghost btn-sm" onClick={onResetHistory}>
               <RotateCcw size={14} /> Reset Used History
             </button>
+          </div>
+
+          <div className="info-box">
+            <div className="info-box-head">
+              <span className="inline-flex-center">
+                <ShieldCheck size={15} /> Security &amp; Biometric App Lock
+              </span>
+              <span className="muted-badge">{lockEnabled ? 'Active' : 'Off'}</span>
+            </div>
+            <p className="info-note">
+              Lock your drafts, Instagram pages, and quotes using Fingerprint, Face Unlock, or a 4-digit PIN.
+            </p>
+            <div className="inline-btns">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenAppLock}>
+                <ShieldCheck size={14} /> {lockEnabled ? 'Manage Biometric Lock' : 'Enable Biometric Lock'}
+              </button>
+            </div>
           </div>
 
           <div className="info-box">

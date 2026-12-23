@@ -1,8 +1,8 @@
 {
-  "version": "2.0.0",
-  "minApkVersion": "2.0.0",
-  "apkVersion": "2.0.0",
-  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v2.0.apk",
+  "version": "3.0.0",
+  "minApkVersion": "3.0.0",
+  "apkVersion": "3.0.0",
+  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v3.0.apk",
   "updatedAt": "2026-12-23",
-  "notes": "Live in-app updates, daily 4-post auto-plan with Indian peak timings, and one-tap quote/caption/hashtag regenerate buttons."
+  "notes": "Flagship v3.0 redesign, official PrernaReels logo header, and Biometric Fingerprint / Face App Lock."
 }

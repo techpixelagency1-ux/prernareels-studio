@@ -28,9 +28,12 @@ import {
   Share2,
   Send,
   ChevronDown,
+  ShieldCheck,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { TEMPLATES, FONTS, FORMATS } from '../data/templates';
 import { CATEGORIES, optimizeHashtags } from '../data/quotes';
+import { BRAND_LOGO_URL } from '../version';
 import QuoteCanvas from './QuoteCanvas';
 import { renderPostToBlob } from '../utils/canvasRenderer';
 import { getAvatarTheme } from '../utils/storage';
@@ -42,6 +45,18 @@ import {
 import { publishToInstagramGraph } from '../utils/instagramService';
 
 const COUNT_PRESETS = [1, 2, 4, 6, 10];
+
+function isPrimaryPrerna(handle = '') {
+  return handle.replace(/^@/, '').toLowerCase().includes('prernareels');
+}
+
+function getTagChips(rawTags = '') {
+  return rawTags
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.startsWith('#'))
+    .slice(0, 3);
+}
 
 export default function StudioView({
   accounts = [],
@@ -67,6 +82,9 @@ export default function StudioView({
   onClearBatch,
   onOpenCustomModal,
   onOpenSettings,
+  onOpenAppLock,
+  onLockNow,
+  lockEnabled,
   onCheckUpdate,
   checkingUpdate,
   onBackToLanding,
@@ -76,6 +94,7 @@ export default function StudioView({
   const [selectedPostId, setSelectedPostId] = useState(null);
   const [count, setCount] = useState(brandSettings.dailyCount || 4);
   const [category, setCategory] = useState(brandSettings.defaultCategory || 'all');
+  const [showFilters, setShowFilters] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
   const [sharingId, setSharingId] = useState(null);
   const [zipping, setZipping] = useState(false);
@@ -91,10 +110,27 @@ export default function StudioView({
 
   const selectedPost = selectedPostId ? allPostsMap.get(selectedPostId) || null : null;
   const activeAvatar = getAvatarTheme(activeAccount?.avatarColor || brandSettings.avatarColor);
+  const useOfficialLogo = isPrimaryPrerna(brandSettings.handle);
   const activeInitial = (brandSettings.displayName || brandSettings.handle || 'P')
     .replace(/^@/, '')
     .trim()
     .slice(0, 1);
+
+  const postedCount = batch.filter((p) => p.status === 'posted').length;
+  const progressPct = batch.length > 0 ? Math.round((postedCount / batch.length) * 100) : 0;
+
+  const todayDisplay = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat('en-IN', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'Asia/Kolkata',
+      }).format(new Date());
+    } catch {
+      return 'Today';
+    }
+  }, []);
 
   const handleCountChange = (val) => {
     const clamped = Math.max(1, Math.min(10, Number(val) || 1));
@@ -120,9 +156,9 @@ export default function StudioView({
     onUpdateBrand({ ...brandSettings, lockDesign: nextLock });
     if (nextLock && batch.length > 0) {
       onApplyStyleToAll(brandSettings.lockedTemplateId);
-      showToast('Fixed design locked across today’s batch');
+      showToast('Fixed design locked across batch');
     } else {
-      showToast('Variety mode enabled for next batch');
+      showToast('Variety mode enabled');
     }
   };
 
@@ -146,7 +182,7 @@ export default function StudioView({
     const bundle = batch
       .map(
         (p, idx) =>
-          `=== POST ${idx + 1} (${brandSettings.handle}) ===\nQUOTE:\n${p.text}\n\nCAPTION:\n${p.caption}\n\n${p.hashtags}`
+          `=== POST ${idx + 1} (${brandSettings.handle}${p.slotTime ? ` · ${p.slotTime}` : ''}) ===\nQUOTE:\n${p.text}\n\nCAPTION:\n${p.caption}\n\n${p.hashtags}`
       )
       .join('\n\n────────────────────────\n\n');
     await copyTextUniversal(bundle);
@@ -179,12 +215,12 @@ export default function StudioView({
         buildCaptionString(post)
       );
       if (result.method === 'download-fallback') {
-        showToast('Caption copied + PNG downloaded! Open Instagram to post');
+        showToast('Caption copied + PNG downloaded! Open Instagram');
       } else {
         showToast('Caption copied! Choose Instagram in Share Sheet');
       }
     } catch {
-      showToast('Share cancelled or unavailable');
+      showToast('Share cancelled');
     } finally {
       setSharingId(null);
     }
@@ -192,7 +228,7 @@ export default function StudioView({
 
   const handlePublishGraphApi = async (post) => {
     if (!publicImageUrl.trim()) {
-      showToast('Paste a public HTTPS image URL first (Meta API requirement)');
+      showToast('Paste a public HTTPS image URL first');
       return;
     }
     setPublishingApi(true);
@@ -228,7 +264,7 @@ export default function StudioView({
         const num = String(i + 1).padStart(2, '0');
         zip.file(`post-${num}-${post.category || 'quote'}.png`, blob);
         captionLines.push(
-          `POST ${num} (${brandSettings.handle} • ${post.format || brandSettings.format})\n` +
+          `POST ${num} (${brandSettings.handle} · ${post.slotTime || post.format || brandSettings.format})\n` +
             `QUOTE:\n${post.text}\n\n` +
             `CAPTION:\n${post.caption}\n\n` +
             `${post.hashtags}\n`
@@ -240,8 +276,8 @@ export default function StudioView({
       const res = await saveBlobUniversal(zipBlob, `${slug}-${dateStr}-batch-${batch.length}.zip`);
       showToast(
         res.native
-          ? `ZIP saved to Documents (${batch.length} PNGs)`
-          : `ZIP ready with ${batch.length} HD PNGs + captions.txt`
+          ? `ZIP saved (${batch.length} HD PNGs)`
+          : `ZIP ready (${batch.length} HD PNGs + captions.txt)`
       );
     } catch {
       showToast('Could not create ZIP bundle');
@@ -267,141 +303,228 @@ export default function StudioView({
   const lockedTpl = TEMPLATES.find((t) => t.id === brandSettings.lockedTemplateId) || TEMPLATES[0];
 
   return (
-    <div className="studio-shell has-bottom-nav">
-      <header className="studio-topbar">
-        <div className="studio-topbar-left">
+    <div className="v3-studio-shell has-bottom-nav">
+      {/* FLAGSHIP TOP HEADER WITH REAL PRERNAREELS LOGO */}
+      <header className="v3-topbar">
+        <div className="v3-topbar-left">
           <button
             type="button"
-            className="btn btn-ghost btn-sm hide-mobile"
+            className="v3-logo-home"
             onClick={onBackToLanding}
-            title="Back to Landing Page"
+            title="PrernaReels Home"
           >
-            <ArrowLeft size={16} /> Home
+            <img src={BRAND_LOGO_URL} alt="PrernaReels" className="v3-topbar-logo" />
+            <span className="v3-topbar-brand-text hide-mobile">
+              <strong>PrernaReels</strong>
+              <small>Studio</small>
+            </span>
           </button>
+
+          <span className="v3-topbar-divider hide-mobile" aria-hidden="true" />
 
           <button
             type="button"
-            className="account-switcher-pill"
+            className="v3-page-pill"
             onClick={onOpenAccounts}
-            title="Switch or add Instagram pages"
+            title="Switch or manage Instagram pages"
           >
-            <span
-              className="switcher-avatar"
-              style={{ background: activeAvatar.bg, color: activeAvatar.fg }}
-            >
-              {activeInitial}
-            </span>
-            <span className="switcher-text">
-              <strong>{brandSettings.displayName}</strong>
-              <small>
-                {brandSettings.handle}
-                {accounts.length > 1 ? ` · ${accounts.length} pages` : ''}
-              </small>
-            </span>
-            <ChevronDown size={14} className="switcher-chevron" />
+            {useOfficialLogo ? (
+              <img src={BRAND_LOGO_URL} alt="" className="v3-page-pill-avatar" />
+            ) : (
+              <span
+                className="v3-page-pill-avatar v3-initial-avatar"
+                style={{ background: activeAvatar.bg, color: activeAvatar.fg }}
+              >
+                {activeInitial}
+              </span>
+            )}
+            <span className="v3-page-pill-handle">{brandSettings.handle}</span>
+            <ChevronDown size={14} className="v3-muted-icon" />
           </button>
         </div>
 
-        <nav className="studio-tabs hide-mobile" aria-label="Studio workspace views">
+        <nav className="v3-segmented-nav hide-mobile" aria-label="Workspace tabs">
           <button
             type="button"
-            className={`studio-tab ${activeTab === 'batch' ? 'is-active' : ''}`}
+            className={`v3-seg-btn ${activeTab === 'batch' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('batch')}
           >
-            <LayoutGrid size={15} />
-            <span>Today&apos;s Batch</span>
-            <span className="tab-count">{batch.length}</span>
+            <LayoutGrid size={14} /> Studio
+            <span className="v3-seg-count">{batch.length}</span>
           </button>
           <button
             type="button"
-            className={`studio-tab ${activeTab === 'grid' ? 'is-active' : ''}`}
+            className={`v3-seg-btn ${activeTab === 'grid' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('grid')}
           >
-            <Grid size={15} />
-            <span>IG Grid Preview</span>
+            <Grid size={14} /> IG Grid
           </button>
           <button
             type="button"
-            className={`studio-tab ${activeTab === 'library' ? 'is-active' : ''}`}
+            className={`v3-seg-btn ${activeTab === 'library' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('library')}
           >
-            <Archive size={15} />
-            <span>Library</span>
-            <span className="tab-count">{library.length}</span>
+            <Archive size={14} /> Library
+            <span className="v3-seg-count">{library.length}</span>
           </button>
         </nav>
 
-        <div className="studio-topbar-right">
-          <div className="streak-pill" title="Daily posting streak">
-            <Flame size={14} />
-            <span>{streak.count || 0}d</span>
+        <div className="v3-topbar-right">
+          <div className="v3-streak" title="Daily posting streak">
+            <Flame size={13} /> {streak.count || 0}d
           </div>
+
           <button
             type="button"
-            className="btn btn-secondary btn-sm hide-mobile"
-            onClick={onOpenAccounts}
+            className={`v3-icon-action ${lockEnabled ? 'is-secured' : ''}`}
+            onClick={() => (lockEnabled ? onLockNow() : onOpenAppLock())}
+            title={lockEnabled ? 'Lock App Now (Biometric/PIN)' : 'Enable Biometric App Lock'}
+            aria-label={lockEnabled ? 'Lock App Now' : 'Set up Biometric App Lock'}
           >
-            <Users size={15} /> Pages ({accounts.length})
+            <ShieldCheck size={17} />
           </button>
+
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="v3-icon-action"
             onClick={onCheckUpdate}
             disabled={checkingUpdate}
             title="Check for live in-app update"
             aria-label="Check for update"
           >
-            <RefreshCw size={15} className={checkingUpdate ? 'spin' : ''} />
+            <RefreshCw size={16} className={checkingUpdate ? 'spin' : ''} />
           </button>
+
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="v3-icon-action"
             onClick={onOpenSettings}
-            aria-label="Brand settings"
+            title="Settings & Bio"
+            aria-label="Settings"
           >
-            <Settings size={15} /> <span className="hide-mobile">Settings</span>
+            <Settings size={17} />
           </button>
         </div>
       </header>
 
-      <main className="studio-main">
-        {/* Daily Generator & Fixed Design Control Strip */}
-        <section className="control-panel" aria-label="Daily batch generator controls">
-          <div className="control-row">
-            <div className="control-group">
-              <span className="control-label">Daily Posts Count</span>
-              <div className="preset-row">
+      <main className="v3-studio-main">
+        {/* STREAMLINED DAILY PLAN HERO STRIP */}
+        <section className="v3-plan-bar" aria-label="Daily 4-post plan">
+          <div className="v3-plan-left">
+            <div className="v3-plan-title-row">
+              <h1>Today&apos;s {batch.length || count}-Post Plan</h1>
+              <span className="v3-date-chip">{todayDisplay}</span>
+            </div>
+            <div className="v3-progress-wrap">
+              <div className="v3-progress-track">
+                <div className="v3-progress-fill" style={{ width: `${progressPct}%` }} />
+              </div>
+              <span className="v3-progress-text">
+                {postedCount} of {batch.length} posted · {lockedTpl.name} {brandSettings.lockDesign ? 'locked' : 'mixed'}
+              </span>
+            </div>
+          </div>
+
+          <div className="v3-plan-actions">
+            <button
+              type="button"
+              className="v3-btn v3-btn-primary"
+              onClick={() => onGenerateCurated(count, category)}
+            >
+              <Sparkles size={15} /> Regenerate {count}
+            </button>
+            {brandSettings.geminiApiKey && (
+              <button
+                type="button"
+                className="v3-btn v3-btn-soft"
+                disabled={isGeneratingAi}
+                onClick={() => onGenerateAi(count, category)}
+              >
+                <Wand2 size={15} /> {isGeneratingAi ? 'Writing...' : 'AI Write'}
+              </button>
+            )}
+            <button type="button" className="v3-btn v3-btn-surface" onClick={onOpenCustomModal}>
+              <Plus size={15} /> Custom
+            </button>
+            <button
+              type="button"
+              className={`v3-btn v3-btn-surface ${showFilters ? 'is-active' : ''}`}
+              onClick={() => setShowFilters((s) => !s)}
+              aria-expanded={showFilters}
+            >
+              <SlidersHorizontal size={15} /> <span className="hide-mobile">Customize</span>
+            </button>
+          </div>
+        </section>
+
+        {/* SLEEK DESIGN RAIL (Always clean, one-line horizontal scroll on mobile) */}
+        <section className="v3-design-rail" aria-label="Signature template lock bar">
+          <button
+            type="button"
+            className={`v3-lock-chip ${brandSettings.lockDesign ? 'is-locked' : ''}`}
+            onClick={handleToggleLock}
+          >
+            {brandSettings.lockDesign ? <Lock size={13} /> : <Unlock size={13} />}
+            <span>{brandSettings.lockDesign ? 'Fixed Design' : 'Mixed'}</span>
+          </button>
+
+          <div className="v3-tpl-rail">
+            {TEMPLATES.map((tpl) => {
+              const selected = brandSettings.lockedTemplateId === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  className={`v3-tpl-pill ${selected ? 'is-selected' : ''}`}
+                  onClick={() => handleTemplateSelect(tpl.id)}
+                  title={`${tpl.name} (${tpl.hindiName})`}
+                >
+                  <img src={tpl.image} alt={tpl.name} crossOrigin="anonymous" />
+                  <span>{tpl.name.split(' ')[0]}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {batch.length > 0 && activeTab === 'batch' && (
+            <div className="v3-rail-exports hide-mobile">
+              <button type="button" className="v3-mini-btn" onClick={copyAllCaptions}>
+                <Copy size={13} /> Copy All
+              </button>
+              <button
+                type="button"
+                className="v3-mini-btn v3-mini-dark"
+                disabled={zipping}
+                onClick={downloadAllZip}
+              >
+                <Download size={13} /> {zipping ? 'Zipping...' : `ZIP (${batch.length})`}
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* COLLAPSIBLE FILTERS DRAWER */}
+        {showFilters && (
+          <section className="v3-filter-panel">
+            <div className="v3-filter-group">
+              <span className="v3-filter-label">Posts / Day</span>
+              <div className="v3-chip-row">
                 {COUNT_PRESETS.map((num) => (
                   <button
                     key={num}
                     type="button"
-                    className={`chip-btn ${count === num ? 'is-active' : ''}`}
+                    className={`v3-chip ${count === num ? 'is-active' : ''}`}
                     onClick={() => handleCountChange(num)}
                   >
                     {num}
                   </button>
                 ))}
-                <span className="count-slider-wrap">
-                  <input
-                    type="range"
-                    min="1"
-                    max="10"
-                    value={count}
-                    onChange={(e) => handleCountChange(e.target.value)}
-                    aria-label="Select post count from 1 to 10"
-                  />
-                  <strong>{count}</strong>
-                </span>
               </div>
             </div>
 
-            <div className="control-group">
-              <span className="control-label">Mood / Category</span>
-              <select
-                value={category}
-                onChange={(e) => handleCategoryChange(e.target.value)}
-                aria-label="Quote category"
-              >
+            <div className="v3-filter-group">
+              <span className="v3-filter-label">Mood / Category</span>
+              <select value={category} onChange={(e) => handleCategoryChange(e.target.value)}>
                 {CATEGORIES.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.label} — {c.hindi}
@@ -410,16 +533,15 @@ export default function StudioView({
               </select>
             </div>
 
-            <div className="control-group">
-              <span className="control-label">Canvas Size</span>
-              <div className="preset-row">
+            <div className="v3-filter-group">
+              <span className="v3-filter-label">Format</span>
+              <div className="v3-chip-row">
                 {FORMATS.map((f) => (
                   <button
                     key={f.id}
                     type="button"
-                    className={`chip-btn ${brandSettings.format === f.id ? 'is-active' : ''}`}
+                    className={`v3-chip ${brandSettings.format === f.id ? 'is-active' : ''}`}
                     onClick={() => onUpdateBrand({ ...brandSettings, format: f.id })}
-                    title={`${f.label} (${f.width}x${f.height})`}
                   >
                     {f.ratio}
                   </button>
@@ -427,207 +549,125 @@ export default function StudioView({
               </div>
             </div>
 
-            <div className="control-actions">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => onGenerateCurated(count, category)}
-              >
-                <Sparkles size={16} /> Generate {count} {count === 1 ? 'Post' : 'Posts'}
+            <div className="v3-filter-group v3-filter-end">
+              <button type="button" className="v3-mini-btn" onClick={onOpenAppLock}>
+                <ShieldCheck size={14} /> {lockEnabled ? 'Manage Lock' : 'Setup Biometric Lock'}
               </button>
-              {brandSettings.geminiApiKey ? (
-                <button
-                  type="button"
-                  className="btn btn-accent-outline"
-                  disabled={isGeneratingAi}
-                  onClick={() => onGenerateAi(count, category)}
-                >
-                  <Wand2 size={15} /> {isGeneratingAi ? 'Writing...' : 'AI Write'}
-                </button>
-              ) : null}
-              <button type="button" className="btn btn-secondary" onClick={onOpenCustomModal}>
-                <Plus size={16} /> Custom
+              <button type="button" className="v3-mini-btn" onClick={onClearBatch}>
+                Clear Batch
               </button>
             </div>
-          </div>
-
-          <div className="design-lock-row">
-            <button
-              type="button"
-              className={`lock-toggle ${brandSettings.lockDesign ? 'is-locked' : ''}`}
-              onClick={handleToggleLock}
-            >
-              {brandSettings.lockDesign ? <Lock size={14} /> : <Unlock size={14} />}
-              <span>
-                {brandSettings.lockDesign
-                  ? `Fixed Design Locked: ${lockedTpl.name}`
-                  : 'Design Unlocked (Mixed Styles)'}
-              </span>
-            </button>
-
-            <div className="template-strip" role="radiogroup" aria-label="Signature template selector">
-              {TEMPLATES.map((tpl) => {
-                const selected = brandSettings.lockedTemplateId === tpl.id;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    className={`tpl-thumb ${selected ? 'is-selected' : ''}`}
-                    onClick={() => handleTemplateSelect(tpl.id)}
-                    title={`${tpl.name} (${tpl.hindiName})`}
-                  >
-                    <img src={tpl.image} alt={tpl.name} />
-                    <span>{tpl.name.split(' ')[0]}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* TODAY'S BATCH TAB */}
         {activeTab === 'batch' && (
-          <section className="workspace-section">
-            <div className="batch-bar">
-              <div>
-                <h2>
-                  Today&apos;s {batch.length || count}-Post Plan{' '}
-                  <span className="muted-count">
-                    ({batch.filter((p) => p.status === 'posted').length}/{batch.length} posted)
-                  </span>
-                </h2>
-                <p className="batch-sub">
-                  Auto-planned for <strong>{brandSettings.handle}</strong> peak India times. Tap <strong>↻</strong> on any card to regenerate quote + caption + hashtags.
-                </p>
-              </div>
-              {batch.length > 0 && (
-                <div className="batch-bar-actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => onGenerateCurated(count, category)}
-                    title="Regenerate whole daily batch with fresh quotes and captions"
-                  >
-                    <RefreshCw size={14} /> Regenerate All
-                  </button>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={copyAllCaptions}>
-                    <Copy size={14} /> Copy All
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={zipping}
-                    onClick={downloadAllZip}
-                  >
-                    <Download size={14} />
-                    {zipping ? 'Creating ZIP...' : `ZIP (${batch.length})`}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={onClearBatch}
-                    title="Clear current batch"
-                  >
-                    Clear
-                  </button>
-                </div>
-              )}
-            </div>
-
+          <section className="v3-section">
             {batch.length === 0 ? (
               <div className="empty-state">
                 <Sparkles size={32} strokeWidth={1.5} />
                 <h3>Ready for {brandSettings.handle}</h3>
-                <p>Tap below to auto-create 4 balanced daily posts with peak India posting times, captions, and hashtags.</p>
+                <p>Generate 4 balanced daily posts timed for peak India Instagram reach.</p>
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="v3-btn v3-btn-primary"
                   onClick={() => onGenerateCurated(count, category)}
                 >
                   Generate {count} Fresh Posts
                 </button>
               </div>
             ) : (
-              <div className="posts-grid">
-                {batch.map((post, idx) => (
-                  <article
-                    key={post.id}
-                    className={`post-card ${selectedPostId === post.id ? 'is-focused' : ''} ${
-                      post.status === 'posted' ? 'is-posted' : ''
-                    }`}
-                  >
-                    <div className="post-card-media" onClick={() => setSelectedPostId(post.id)}>
-                      <QuoteCanvas post={post} brandSettings={brandSettings} scale={0.38} />
-                      <div className="post-card-badges">
-                        <span className="index-badge">
-                          #{String(idx + 1).padStart(2, '0')}
-                          {post.slotTime ? ` · ${post.slotTime}` : ''}
-                        </span>
-                        {post.status === 'posted' ? (
-                          <span className="status-badge posted">
-                            <CheckCircle2 size={12} /> Posted
+              <div className="v3-cards-grid">
+                {batch.map((post, idx) => {
+                  const tagChips = getTagChips(post.hashtags);
+                  return (
+                    <article
+                      key={post.id}
+                      className={`v3-post-card ${selectedPostId === post.id ? 'is-focused' : ''} ${
+                        post.status === 'posted' ? 'is-posted' : ''
+                      }`}
+                    >
+                      <div className="v3-card-media" onClick={() => setSelectedPostId(post.id)}>
+                        <QuoteCanvas post={post} brandSettings={brandSettings} scale={0.4} />
+                        <div className="v3-card-top-badges">
+                          <span className="v3-glass-pill">
+                            {post.slotTime ? `${post.slotTime}` : `#${String(idx + 1).padStart(2, '0')}`}
                           </span>
-                        ) : post.slotLabel ? (
-                          <span className="status-badge slot">{post.slotLabel}</span>
-                        ) : null}
+                          {post.status === 'posted' ? (
+                            <span className="v3-glass-pill is-posted">
+                              <CheckCircle2 size={12} /> Posted
+                            </span>
+                          ) : post.slotLabel ? (
+                            <span className="v3-glass-pill is-slot">{post.slotLabel}</span>
+                          ) : null}
+                        </div>
+                        <div className="v3-card-hover">
+                          <span><Edit3 size={13} /> Edit Quote &amp; Caption</span>
+                        </div>
                       </div>
-                      <div className="media-hover-cta">
-                        <Edit3 size={14} /> Tap to Edit Card &amp; Caption
-                      </div>
-                    </div>
 
-                    <div className="post-card-body">
-                      <p className="post-caption-preview">{post.caption}</p>
-                      <p className="post-tags-preview">{post.hashtags}</p>
+                      <div className="v3-card-body">
+                        <p className="v3-caption-text">{post.caption}</p>
+                        {tagChips.length > 0 && (
+                          <div className="v3-tag-chips">
+                            {tagChips.map((t) => (
+                              <span key={t} className="v3-tag-chip">{t}</span>
+                            ))}
+                          </div>
+                        )}
 
-                      <div className="post-card-actions">
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-xs"
-                          onClick={() => setSelectedPostId(post.id)}
-                        >
-                          <Edit3 size={13} /> Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-xs"
-                          onClick={() => copyFullCaption(post)}
-                        >
-                          {copiedId === post.id ? <Check size={13} /> : <Copy size={13} />}
-                          {copiedId === post.id ? 'Copied' : 'Copy'}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-xs"
-                          disabled={sharingId === post.id}
-                          onClick={() => shareSinglePost(post, String(idx + 1).padStart(2, '0'))}
-                        >
-                          <Share2 size={13} /> {sharingId === post.id ? '...' : 'Share'}
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn-xs"
-                          onClick={() => onSwapQuote(post.id)}
-                          title="Regenerate quote, caption & hashtags"
-                          aria-label="Regenerate this post"
-                        >
-                          <RefreshCw size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          className={`icon-btn-xs ${post.status === 'posted' ? 'is-done' : ''}`}
-                          onClick={() => onTogglePosted(post.id)}
-                          title={post.status === 'posted' ? 'Mark as Draft' : 'Mark as Posted'}
-                          aria-label={post.status === 'posted' ? 'Mark as Draft' : 'Mark as Posted'}
-                        >
-                          <CheckCircle2 size={15} />
-                        </button>
+                        <div className="v3-card-footer">
+                          <div className="v3-footer-primary">
+                            <button
+                              type="button"
+                              className="v3-card-btn"
+                              onClick={() => setSelectedPostId(post.id)}
+                            >
+                              <Edit3 size={13} /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="v3-card-btn"
+                              onClick={() => copyFullCaption(post)}
+                            >
+                              {copiedId === post.id ? <Check size={13} /> : <Copy size={13} />}
+                              {copiedId === post.id ? 'Done' : 'Copy'}
+                            </button>
+                            <button
+                              type="button"
+                              className="v3-card-btn is-share"
+                              disabled={sharingId === post.id}
+                              onClick={() => shareSinglePost(post, String(idx + 1).padStart(2, '0'))}
+                            >
+                              <Share2 size={13} /> {sharingId === post.id ? '...' : 'Share'}
+                            </button>
+                          </div>
+
+                          <div className="v3-footer-icons">
+                            <button
+                              type="button"
+                              className="v3-sq-icon"
+                              onClick={() => onSwapQuote(post.id)}
+                              title="Regenerate quote, caption & hashtags"
+                              aria-label="Regenerate post"
+                            >
+                              <RefreshCw size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className={`v3-sq-icon ${post.status === 'posted' ? 'is-done' : ''}`}
+                              onClick={() => onTogglePosted(post.id)}
+                              title={post.status === 'posted' ? 'Mark Draft' : 'Mark Posted'}
+                              aria-label={post.status === 'posted' ? 'Mark Draft' : 'Mark Posted'}
+                            >
+                              <CheckCircle2 size={15} />
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -635,41 +675,19 @@ export default function StudioView({
 
         {/* IG GRID PREVIEW TAB */}
         {activeTab === 'grid' && (
-          <section className="workspace-section">
-            <div className="batch-bar">
-              <div>
-                <h2>Instagram Grid Preview</h2>
-                <p className="batch-sub">
-                  Cohesive 3-column preview for <strong>{brandSettings.handle}</strong> ({brandSettings.displayName}).
-                </p>
-              </div>
-              <div className="batch-bar-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={onOpenAccounts}
-                >
-                  <Users size={14} /> Switch Page
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleToggleLock}
-                >
-                  {brandSettings.lockDesign ? <Lock size={14} /> : <Unlock size={14} />}
-                  {brandSettings.lockDesign ? 'Locked' : 'Lock Style'}
-                </button>
-              </div>
-            </div>
-
+          <section className="v3-section">
             <div className="ig-mockup">
               <div className="ig-profile-head">
-                <div
-                  className="ig-avatar"
-                  style={{ background: activeAvatar.bg, color: activeAvatar.fg }}
-                >
-                  {activeInitial}
-                </div>
+                {useOfficialLogo ? (
+                  <img src={BRAND_LOGO_URL} alt={brandSettings.displayName} className="ig-avatar-img" />
+                ) : (
+                  <div
+                    className="ig-avatar"
+                    style={{ background: activeAvatar.bg, color: activeAvatar.fg }}
+                  >
+                    {activeInitial}
+                  </div>
+                )}
                 <div className="ig-info">
                   <div className="ig-username">{brandSettings.handle.replace(/^@/, '')}</div>
                   <div className="ig-stats">
@@ -712,7 +730,6 @@ export default function StudioView({
                     type="button"
                     className="ig-tile"
                     onClick={() => setSelectedPostId(post.id)}
-                    title="Tap to edit this post"
                   >
                     <QuoteCanvas
                       post={{ ...post, format: '1:1' }}
@@ -721,28 +738,22 @@ export default function StudioView({
                     />
                   </button>
                 ))}
-                {igPreviewPosts.length === 0 && (
-                  <div className="ig-empty">Generate a batch to preview your Instagram feed.</div>
-                )}
               </div>
             </div>
           </section>
         )}
 
-        {/* SAVED & POSTED LIBRARY TAB */}
+        {/* LIBRARY TAB */}
         {activeTab === 'library' && (
-          <section className="workspace-section">
-            <div className="batch-bar">
-              <div>
-                <h2>{brandSettings.handle} Archive</h2>
-                <p className="batch-sub">Saved drafts and posted cards for this Instagram page.</p>
-              </div>
-              <div className="preset-row">
+          <section className="v3-section">
+            <div className="v3-library-bar">
+              <h2>{brandSettings.handle} Archive</h2>
+              <div className="v3-chip-row">
                 {['all', 'posted', 'saved'].map((f) => (
                   <button
                     key={f}
                     type="button"
-                    className={`chip-btn ${libraryFilter === f ? 'is-active' : ''}`}
+                    className={`v3-chip ${libraryFilter === f ? 'is-active' : ''}`}
                     onClick={() => setLibraryFilter(f)}
                   >
                     {f === 'all' ? 'All' : f === 'posted' ? 'Posted ✓' : 'Saved'}
@@ -755,53 +766,39 @@ export default function StudioView({
               <div className="empty-state">
                 <Archive size={30} strokeWidth={1.5} />
                 <h3>No archived posts yet</h3>
-                <p>Mark posts as Posted or tap Save inside the editor to keep them in this page&apos;s archive.</p>
+                <p>Save posts or mark them Posted to keep a clean archive for this Instagram page.</p>
               </div>
             ) : (
-              <div className="posts-grid">
+              <div className="v3-cards-grid">
                 {filteredLibrary.map((post) => (
-                  <article key={post.id} className="post-card">
-                    <div className="post-card-media" onClick={() => setSelectedPostId(post.id)}>
-                      <QuoteCanvas post={post} brandSettings={brandSettings} scale={0.34} />
-                      <div className="post-card-badges">
-                        <span className={`status-badge ${post.status === 'posted' ? 'posted' : ''}`}>
+                  <article key={post.id} className="v3-post-card">
+                    <div className="v3-card-media" onClick={() => setSelectedPostId(post.id)}>
+                      <QuoteCanvas post={post} brandSettings={brandSettings} scale={0.36} />
+                      <div className="v3-card-top-badges">
+                        <span className={`v3-glass-pill ${post.status === 'posted' ? 'is-posted' : ''}`}>
                           {post.status === 'posted' ? 'Posted ✓' : 'Saved'}
                         </span>
                       </div>
                     </div>
-                    <div className="post-card-body">
-                      <p className="post-caption-preview">{post.caption}</p>
-                      <div className="post-card-actions">
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-xs"
-                          onClick={() => setSelectedPostId(post.id)}
-                        >
-                          <Edit3 size={13} /> Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-xs"
-                          onClick={() => shareSinglePost(post)}
-                        >
-                          <Share2 size={13} /> Share
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn-xs"
-                          onClick={() => downloadSinglePost(post)}
-                          aria-label="Download PNG"
-                        >
-                          <Download size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn-xs danger"
-                          onClick={() => onRemoveFromLibrary(post.id)}
-                          aria-label="Remove from archive"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                    <div className="v3-card-body">
+                      <p className="v3-caption-text">{post.caption}</p>
+                      <div className="v3-card-footer">
+                        <div className="v3-footer-primary">
+                          <button type="button" className="v3-card-btn" onClick={() => setSelectedPostId(post.id)}>
+                            <Edit3 size={13} /> Edit
+                          </button>
+                          <button type="button" className="v3-card-btn is-share" onClick={() => shareSinglePost(post)}>
+                            <Share2 size={13} /> Share
+                          </button>
+                        </div>
+                        <div className="v3-footer-icons">
+                          <button type="button" className="v3-sq-icon" onClick={() => downloadSinglePost(post)}>
+                            <Download size={14} />
+                          </button>
+                          <button type="button" className="v3-sq-icon is-danger" onClick={() => onRemoveFromLibrary(post.id)}>
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </article>
@@ -812,11 +809,11 @@ export default function StudioView({
         )}
       </main>
 
-      {/* NATIVE MOBILE BOTTOM NAVIGATION */}
-      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+      {/* FLOATING GLASS MOBILE BOTTOM DOCK */}
+      <nav className="v3-mobile-dock" aria-label="Mobile navigation">
         <button
           type="button"
-          className={`mobile-nav-item ${activeTab === 'batch' ? 'is-active' : ''}`}
+          className={`v3-dock-item ${activeTab === 'batch' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('batch')}
         >
           <LayoutGrid size={19} />
@@ -824,23 +821,31 @@ export default function StudioView({
         </button>
         <button
           type="button"
-          className={`mobile-nav-item ${activeTab === 'grid' ? 'is-active' : ''}`}
+          className={`v3-dock-item ${activeTab === 'grid' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('grid')}
         >
           <Grid size={19} />
-          <span>IG Grid</span>
+          <span>Grid</span>
         </button>
-        <button type="button" className="mobile-nav-item" onClick={onOpenAccounts}>
+        <button type="button" className="v3-dock-item" onClick={onOpenAccounts}>
           <Users size={19} />
-          <span>Pages ({accounts.length})</span>
+          <span>Pages</span>
         </button>
         <button
           type="button"
-          className={`mobile-nav-item ${activeTab === 'library' ? 'is-active' : ''}`}
+          className={`v3-dock-item ${activeTab === 'library' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('library')}
         >
           <Archive size={19} />
-          <span>Library</span>
+          <span>Saved</span>
+        </button>
+        <button
+          type="button"
+          className={`v3-dock-item ${lockEnabled ? 'is-secured' : ''}`}
+          onClick={() => (lockEnabled ? onLockNow() : onOpenAppLock())}
+        >
+          <ShieldCheck size={19} />
+          <span>Lock</span>
         </button>
       </nav>
 
@@ -872,7 +877,7 @@ export default function StudioView({
                 <div className="editor-quick-bar">
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="v3-btn v3-btn-primary"
                     disabled={sharingId === selectedPost.id}
                     onClick={() => shareSinglePost(selectedPost)}
                   >
@@ -881,7 +886,7 @@ export default function StudioView({
                   </button>
                   <button
                     type="button"
-                    className="btn btn-secondary"
+                    className="v3-btn v3-btn-surface"
                     onClick={() => downloadSinglePost(selectedPost)}
                   >
                     <Download size={15} /> Save PNG
@@ -889,35 +894,19 @@ export default function StudioView({
                 </div>
 
                 <div className="editor-quick-links">
-                  <button
-                    type="button"
-                    className="text-btn"
-                    onClick={() => copyFullCaption(selectedPost)}
-                  >
+                  <button type="button" className="text-btn" onClick={() => copyFullCaption(selectedPost)}>
                     {copiedId === selectedPost.id ? <Check size={14} /> : <Copy size={14} />}
                     {copiedId === selectedPost.id ? 'Copied!' : 'Copy Caption'}
                   </button>
-                  <button
-                    type="button"
-                    className="text-btn"
-                    onClick={() => onTogglePosted(selectedPost.id)}
-                  >
+                  <button type="button" className="text-btn" onClick={() => onTogglePosted(selectedPost.id)}>
                     <CheckCircle2 size={14} />
                     {selectedPost.status === 'posted' ? 'Posted ✓' : 'Mark Posted'}
                   </button>
-                  <button
-                    type="button"
-                    className="text-btn"
-                    onClick={() => onSaveToLibrary(selectedPost)}
-                  >
+                  <button type="button" className="text-btn" onClick={() => onSaveToLibrary(selectedPost)}>
                     <Bookmark size={14} /> Save
                   </button>
-                  <button
-                    type="button"
-                    className="text-btn"
-                    onClick={() => onSwapQuote(selectedPost.id)}
-                  >
-                    <RefreshCw size={14} /> Swap
+                  <button type="button" className="text-btn" onClick={() => onSwapQuote(selectedPost.id)}>
+                    <RefreshCw size={14} /> Regenerate All
                   </button>
                   <button
                     type="button"
@@ -934,7 +923,7 @@ export default function StudioView({
 
               <div className="editor-controls-pane">
                 <label className="field">
-                  <span>Hindi Quote Text (use Enter for poetic line breaks)</span>
+                  <span>Hindi Quote Text</span>
                   <textarea
                     rows={4}
                     className="hindi-input"
@@ -992,9 +981,7 @@ export default function StudioView({
                       onChange={(e) => onUpdatePost(selectedPost.id, { fontId: e.target.value })}
                     >
                       {FONTS.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.label}
-                        </option>
+                        <option key={f.id} value={f.id}>{f.label}</option>
                       ))}
                     </select>
                   </label>
@@ -1030,22 +1017,18 @@ export default function StudioView({
                       max="1.32"
                       step="0.04"
                       value={selectedPost.fontSizeScale ?? brandSettings.fontSizeScale ?? 1}
-                      onChange={(e) =>
-                        onUpdatePost(selectedPost.id, { fontSizeScale: Number(e.target.value) })
-                      }
+                      onChange={(e) => onUpdatePost(selectedPost.id, { fontSizeScale: Number(e.target.value) })}
                     />
                   </label>
                   <label className="field">
-                    <span>Paper Brightness ({Math.round((selectedPost.tint ?? 0) * 100)}%)</span>
+                    <span>Brightness ({Math.round((selectedPost.tint ?? 0) * 100)}%)</span>
                     <input
                       type="range"
                       min="-0.25"
                       max="0.25"
                       step="0.03"
                       value={selectedPost.tint ?? 0}
-                      onChange={(e) =>
-                        onUpdatePost(selectedPost.id, { tint: Number(e.target.value) })
-                      }
+                      onChange={(e) => onUpdatePost(selectedPost.id, { tint: Number(e.target.value) })}
                     />
                   </label>
                 </div>
@@ -1081,7 +1064,7 @@ export default function StudioView({
 
                 <div className="field">
                   <div className="field-label-bar">
-                    <span>Instagram Caption (Ready to Edit)</span>
+                    <span>Instagram Caption</span>
                     <button
                       type="button"
                       className="text-btn"
@@ -1120,11 +1103,7 @@ export default function StudioView({
                       >
                         <Sparkles size={13} /> Optimize
                       </button>
-                      <button
-                        type="button"
-                        className="text-btn"
-                        onClick={() => copyTagsOnly(selectedPost)}
-                      >
+                      <button type="button" className="text-btn" onClick={() => copyTagsOnly(selectedPost)}>
                         <Copy size={13} /> Copy
                       </button>
                     </div>
@@ -1151,7 +1130,7 @@ export default function StudioView({
                     />
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
+                      className="v3-btn v3-btn-primary"
                       disabled={publishingApi}
                       onClick={() => handlePublishGraphApi(selectedPost)}
                     >

@@ -1,6 +1,7 @@
-import { ArrowRight, Lock, Layers, Download, Edit3, Sparkles, Check } from 'lucide-react';
+import { ArrowRight, Lock, RefreshCw, Download, ShieldCheck, Smartphone, Sparkles, Check } from 'lucide-react';
 import { TEMPLATES } from '../data/templates';
 import { CURATED_QUOTES } from '../data/quotes';
+import { BRAND_LOGO_URL, APK_DOWNLOAD_URL } from '../version';
 import QuoteCanvas from './QuoteCanvas';
 
 const HERO_SAMPLES = [
@@ -12,7 +13,7 @@ const HERO_SAMPLES = [
     align: 'center',
   },
   {
-    ...CURATED_QUOTES.find((q) => q.id === 'naz-02'),
+    ...CURATED_QUOTES.find((q) => q.id === 'scrapbook_floral' ? false : q.id === 'naz-02'),
     templateId: 'scrapbook_floral',
     fontId: 'noto',
     format: '1:1',
@@ -27,151 +28,151 @@ const HERO_SAMPLES = [
   },
 ];
 
-const WORKFLOW_STEPS = [
+const PILLARS = [
   {
     icon: Lock,
-    step: '01',
-    title: 'Lock One Signature Design',
-    desc: 'Pick a fixed paper aesthetic for @prernareels so every post looks instantly recognizable across your 3-column Instagram grid.',
+    num: '01',
+    title: 'Fixed Grid Aesthetics',
+    desc: 'Lock one signature paper artwork across every daily post so @prernareels looks unmistakably cohesive.',
   },
   {
-    icon: Layers,
-    step: '02',
-    title: 'Generate 1 to 10 Posts Daily',
-    desc: 'Choose how many fresh Hindi quotes you need today. Each post arrives with a matched Hindi caption and properly spelled hashtags.',
+    icon: RefreshCw,
+    num: '02',
+    title: 'Daily 4-Post Auto Plan',
+    desc: 'Auto-scheduled across peak India slots with instant one-tap quote, caption, and hashtag regeneration.',
   },
   {
-    icon: Edit3,
-    step: '03',
-    title: 'Edit Quote, Caption & Fonts',
-    desc: 'Tweak any line, adjust font size or alignment, fix hashtags in one click, or paste your own custom quote with live preview.',
+    icon: ShieldCheck,
+    num: '03',
+    title: 'Biometric App Lock',
+    desc: 'Protect your drafts, accounts, and brand templates with native Android Fingerprint, Face Unlock, or PIN.',
   },
   {
     icon: Download,
-    step: '04',
-    title: 'Export HD PNGs + Captions ZIP',
-    desc: 'Download crisp 1080×1080 posts, 4:5 portraits, or 9:16 reel covers individually — or bundle the whole day in one ZIP.',
+    num: '04',
+    title: 'Live OTA + HD Exports',
+    desc: 'Export 1080px PNGs or full ZIP bundles and receive app updates automatically without reinstalling APKs.',
   },
 ];
 
 export default function LandingView({ brandSettings, onOpenStudio, onSelectTemplate }) {
   return (
-    <div className="landing-page">
-      <header className="site-header">
-        <div className="container nav-inner">
-          <div className="brand-mark">
-            <span className="brand-monogram" aria-hidden="true">प्र</span>
+    <div className="v3-landing">
+      <header className="v3-nav">
+        <div className="v3-container v3-nav-inner">
+          <div className="v3-brand">
+            <img src={BRAND_LOGO_URL} alt="PrernaReels Logo" className="v3-brand-logo" />
             <div>
-              <span className="brand-title">PrernaReels Studio</span>
-              <span className="brand-sub">{brandSettings.handle} • प्रेरणा रील्स</span>
+              <span className="v3-brand-name">PrernaReels</span>
+              <span className="v3-brand-tag">Creator Studio · प्रेरणा रील्स</span>
             </div>
           </div>
 
-          <nav className="nav-links" aria-label="Main navigation">
-            <a href="#templates">Signature Designs</a>
-            <a href="#workflow">Daily Workflow</a>
-            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenStudio}>
-              Open Studio <ArrowRight size={15} />
+          <nav className="v3-nav-links" aria-label="Main navigation">
+            <a href="#designs">Templates</a>
+            <a href="#features">Features</a>
+            <a href={APK_DOWNLOAD_URL} className="v3-nav-apk hide-mobile">
+              <Smartphone size={14} /> Android APK
+            </a>
+            <button type="button" className="v3-btn v3-btn-light v3-btn-sm" onClick={onOpenStudio}>
+              Open Studio <ArrowRight size={14} />
             </button>
           </nav>
         </div>
       </header>
 
       <main>
-        <section className="hero-section">
-          <div className="container hero-grid">
-            <div className="hero-copy">
-              <p className="eyebrow">DAILY HINDI CONTENT STUDIO</p>
-              <h1 className="hero-title">
-                One fixed aesthetic.
+        <section className="v3-hero">
+          <div className="v3-hero-glow" aria-hidden="true" />
+          <div className="v3-container v3-hero-grid">
+            <div className="v3-hero-copy">
+              <div className="v3-hero-brand-pill">
+                <img src={BRAND_LOGO_URL} alt="" className="v3-pill-logo" />
+                <span>Official Studio for {brandSettings.handle}</span>
+              </div>
+
+              <h1 className="v3-hero-title">
+                Signature Hindi posts.
                 <br />
-                <em>Ten daily posts, ready in minutes.</em>
+                <em>Built to grow daily.</em>
               </h1>
-              <p className="hero-desc">
-                Built specifically for <strong>@prernareels (प्रेरणा रील्स)</strong> — generate 1, 2, 5, or 10 fresh Hindi shayari, motivation, and nazm cards every day with matching editable captions, clean hashtags, and gallery-grade handmade paper designs.
+
+              <p className="v3-hero-desc">
+                Auto-create <strong>4 cohesive Hindi posts every day</strong> timed for India peak reach — with editable captions, smart regeneration, multi-page Instagram switching, and native <strong>Biometric App Lock</strong>.
               </p>
 
-              <div className="hero-actions">
-                <button type="button" className="btn btn-primary btn-lg" onClick={onOpenStudio}>
-                  Start Creating Daily Posts <ArrowRight size={18} />
+              <div className="v3-hero-actions">
+                <button type="button" className="v3-btn v3-btn-gold v3-btn-lg" onClick={onOpenStudio}>
+                  Launch Creator Studio <ArrowRight size={17} />
                 </button>
-                <a href="#templates" className="btn btn-secondary btn-lg">
-                  Explore 5 Fixed Styles
+                <a href={APK_DOWNLOAD_URL} className="v3-btn v3-btn-outline-light v3-btn-lg">
+                  <Smartphone size={17} /> Get Android APK v3.0
                 </a>
               </div>
 
-              <ul className="hero-proof">
-                <li><Check size={15} /> 52+ fresh Hindi quotes &amp; captions built in</li>
-                <li><Check size={15} /> Crisp Devanagari 1080px PNG &amp; ZIP export</li>
-                <li><Check size={15} /> Live 3-column Instagram grid preview</li>
-              </ul>
+              <div className="v3-hero-checks">
+                <span><Check size={14} /> 5 fixed editorial designs</span>
+                <span><Check size={14} /> Live in-app updates</span>
+                <span><Check size={14} /> Fingerprint &amp; PIN lock</span>
+              </div>
             </div>
 
-            <div className="hero-showcase" aria-label="Live rendered quote card samples">
-              <div className="showcase-card card-back-left">
+            <div className="v3-fan-stage" aria-label="Live rendered quote cards">
+              <div className="v3-fan-card v3-fan-left">
                 <QuoteCanvas post={HERO_SAMPLES[1]} brandSettings={brandSettings} scale={0.42} />
               </div>
-              <div className="showcase-card card-back-right">
+              <div className="v3-fan-card v3-fan-right">
                 <QuoteCanvas post={HERO_SAMPLES[2]} brandSettings={brandSettings} scale={0.42} />
               </div>
-              <div className="showcase-card card-front">
+              <div className="v3-fan-card v3-fan-center">
                 <QuoteCanvas post={HERO_SAMPLES[0]} brandSettings={brandSettings} scale={0.48} />
-                <div className="showcase-caption-tag">
-                  <Sparkles size={13} /> Locked Signature: Torn Cotton Blush
+                <div className="v3-fan-badge">
+                  <Sparkles size={12} /> Locked Signature Feed
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        <section id="templates" className="section templates-section">
-          <div className="container">
-            <div className="section-head">
+        <section id="designs" className="v3-designs-section">
+          <div className="v3-container">
+            <div className="v3-section-head">
               <div>
-                <p className="eyebrow">FIXED BRAND SYSTEM</p>
-                <h2>Five signature paper aesthetics</h2>
+                <p className="v3-eyebrow">FIVE SIGNATURE AESTHETICS</p>
+                <h2>Curated paper textures.<br />Zero generic templates.</h2>
               </div>
-              <p className="section-note">
-                Choose one style and lock it across your entire feed so followers instantly recognize <strong>प्रेरणा रील्स</strong> while scrolling.
+              <p className="v3-section-sub">
+                Pick one fixed visual language and lock it across your entire feed so every post screams <strong>प्रेरणा रील्स</strong>.
               </p>
             </div>
 
-            <div className="template-gallery">
+            <div className="v3-template-grid">
               {TEMPLATES.map((tpl) => {
-                const sampleQuote =
+                const sample =
                   CURATED_QUOTES.find((q) => q.suggestedTemplate === tpl.id) || CURATED_QUOTES[0];
-                const isActive = brandSettings.lockedTemplateId === tpl.id;
+                const isSelected = brandSettings.lockedTemplateId === tpl.id;
                 return (
                   <button
                     key={tpl.id}
                     type="button"
-                    className={`template-showcase-item ${isActive ? 'is-selected' : ''}`}
+                    className={`v3-tpl-card ${isSelected ? 'is-active' : ''}`}
                     onClick={() => onSelectTemplate(tpl.id)}
                   >
-                    <div className="template-canvas-wrap">
+                    <div className="v3-tpl-art">
                       <QuoteCanvas
-                        post={{
-                          ...sampleQuote,
-                          templateId: tpl.id,
-                          fontId: tpl.defaultFont,
-                          format: '1:1',
-                          align: 'center',
-                        }}
+                        post={{ ...sample, templateId: tpl.id, fontId: tpl.defaultFont, format: '1:1' }}
                         brandSettings={brandSettings}
                         scale={0.34}
                       />
-                      <span className="template-tag">{tpl.tag}</span>
+                      <span className="v3-tpl-chip">{tpl.tag}</span>
                     </div>
-                    <div className="template-meta">
+                    <div className="v3-tpl-info">
                       <div>
                         <h3>{tpl.name}</h3>
-                        <p className="template-hindi">{tpl.hindiName}</p>
+                        <span>{tpl.hindiName}</span>
                       </div>
-                      <span className="use-style-link">
-                        Use <ArrowRight size={13} />
-                      </span>
+                      <ArrowRight size={15} />
                     </div>
-                    <p className="template-desc">{tpl.description}</p>
                   </button>
                 );
               })}
@@ -179,24 +180,14 @@ export default function LandingView({ brandSettings, onOpenStudio, onSelectTempl
           </div>
         </section>
 
-        <section id="workflow" className="section workflow-section">
-          <div className="container">
-            <div className="section-head">
-              <div>
-                <p className="eyebrow">BUILT FOR CONSISTENCY</p>
-                <h2>How your daily batch works</h2>
-              </div>
-              <p className="section-note">
-                Zero accounts, zero watermarks from third-party apps, zero messy formatting. Everything saves right in your browser.
-              </p>
-            </div>
-
-            <div className="workflow-grid">
-              {WORKFLOW_STEPS.map(({ icon: Icon, step, title, desc }) => (
-                <article key={step} className="workflow-item">
-                  <div className="workflow-top">
-                    <span className="workflow-num">{step}</span>
-                    <Icon size={20} strokeWidth={1.6} />
+        <section id="features" className="v3-features-section">
+          <div className="v3-container">
+            <div className="v3-pillars-grid">
+              {PILLARS.map(({ icon: Icon, num, title, desc }) => (
+                <article key={num} className="v3-pillar">
+                  <div className="v3-pillar-top">
+                    <span>{num}</span>
+                    <Icon size={20} strokeWidth={1.7} />
                   </div>
                   <h3>{title}</h3>
                   <p>{desc}</p>
@@ -204,26 +195,30 @@ export default function LandingView({ brandSettings, onOpenStudio, onSelectTempl
               ))}
             </div>
 
-            <div className="cta-band">
-              <div>
-                <p className="eyebrow">READY TO GROW @PRERNAREELS</p>
-                <h2>Generate today&apos;s batch in one click</h2>
-                <p>Pick 1, 2, 5, or 10 posts, edit captions right inside the studio, and download ready-to-post PNGs.</p>
+            <div className="v3-cta-panel">
+              <div className="v3-cta-brand">
+                <img src={BRAND_LOGO_URL} alt="PrernaReels Logo" className="v3-cta-logo" />
+                <div>
+                  <p className="v3-eyebrow">PRERNAREELS STUDIO v3.0</p>
+                  <h2>Ready to run your pages like a pro?</h2>
+                  <p>Open today&apos;s 4-post plan, lock your style, and post consistently every single day.</p>
+                </div>
               </div>
-              <button type="button" className="btn btn-primary btn-lg" onClick={onOpenStudio}>
-                Open Post Studio <ArrowRight size={18} />
+              <button type="button" className="v3-btn v3-btn-gold v3-btn-lg" onClick={onOpenStudio}>
+                Open Studio Now <ArrowRight size={17} />
               </button>
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="site-footer">
-        <div className="container footer-inner">
-          <p>
-            <strong>PrernaReels Studio</strong> — Designed for {brandSettings.handle} ({brandSettings.displayName})
-          </p>
-          <p className="footer-muted">Ready for GitHub &amp; one-click Vercel deployment</p>
+      <footer className="v3-footer">
+        <div className="v3-container v3-footer-inner">
+          <div className="v3-footer-brand">
+            <img src={BRAND_LOGO_URL} alt="" className="v3-pill-logo" />
+            <span><strong>PrernaReels Studio</strong> · {brandSettings.handle}</span>
+          </div>
+          <span className="v3-footer-note">v3.0 · Live OTA Updates &amp; Biometric Lock</span>
         </div>
       </footer>
     </div>

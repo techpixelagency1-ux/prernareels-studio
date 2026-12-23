@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import { App as CapApp } from '@capacitor/app';
 import LandingView from './components/LandingView';
 import StudioView from './components/StudioView';
 import CustomQuoteModal from './components/CustomQuoteModal';
 import SettingsModal from './components/SettingsModal';
 import AccountsModal from './components/AccountsModal';
+import AppLockModal from './components/AppLockModal';
+import LockScreen from './components/LockScreen';
 import UpdateBanner from './components/UpdateBanner';
 import {
   CURATED_QUOTES,
@@ -15,7 +18,13 @@ import {
 import { TEMPLATES } from './data/templates';
 import { generateQuotesWithGemini } from './utils/aiGenerator';
 import { isNativeApp } from './utils/nativeShare';
-import { checkForAppUpdate } from './version';
+import { checkForAppUpdate, BRAND_LOGO_URL } from './version';
+import {
+  loadLockSettings,
+  saveLockSettings,
+  markBackgroundTime,
+  shouldAutoLockAfterResume,
+} from './utils/appLock';
 import {
   createDefaultAccount,
   deleteAccountData,
@@ -68,7 +77,9 @@ function pickBalancedDailyQuotes(count, category, usedIds) {
     if (candidates.length === 0) {
       candidates = CURATED_QUOTES.filter((q) => !usedInBatch.has(q.id));
     }
-    const choice = candidates[Math.floor(Math.random() * candidates.length)] || CURATED_QUOTES[i % CURATED_QUOTES.length];
+    const choice =
+      candidates[Math.floor(Math.random() * candidates.length)] ||
+      CURATED_QUOTES[i % CURATED_QUOTES.length];
     picked.push(choice);
     usedInBatch.add(choice.id);
     if (!nextUsed.includes(choice.id)) nextUsed.push(choice.id);
@@ -90,7 +101,9 @@ function buildPostInstance(quote, brandSettings, index = 0, useSlots = true) {
     quoteId: quote.id,
     category: quote.category,
     text: quote.text,
-    caption: quote.caption || generateCaptionVariant(quote.text, quote.category, index % 4, brandSettings.handle),
+    caption:
+      quote.caption ||
+      generateCaptionVariant(quote.text, quote.category, index % 4, brandSettings.handle),
     captionStyleIdx: 0,
     hashtagSeed: index,
     hashtags: brandTags,
@@ -111,7 +124,11 @@ function buildPostInstance(quote, brandSettings, index = 0, useSlots = true) {
 
 function buildInitialBatchForAccount(account, existingUsed = []) {
   const count = account.dailyCount || 4;
-  const { picked, nextUsed } = pickBalancedDailyQuotes(count, account.defaultCategory || 'all', existingUsed);
+  const { picked, nextUsed } = pickBalancedDailyQuotes(
+    count,
+    account.defaultCategory || 'all',
+    existingUsed
+  );
   const posts = picked.map((q, idx) => buildPostInstance(q, account, idx, count === 4));
   return { posts, nextUsed };
 }
@@ -119,13 +136,14 @@ function buildInitialBatchForAccount(account, existingUsed = []) {
 export default function App() {
   const [accounts, setAccounts] = useState(() => loadAccounts());
   const [activeAccountId, setActiveAccountId] = useState(() => loadActiveAccountId(loadAccounts()));
+  const [lockSettings, setLockSettings] = useState(() => loadLockSettings());
+  const [isLocked, setIsLocked] = useState(() => loadLockSettings().enabled);
 
   const activeAccount = useMemo(
     () => accounts.find((a) => a.id === activeAccountId) || accounts[0],
     [accounts, activeAccountId]
   );
 
-  // Open directly into Studio on the native Android APK for instant daily posting
   const [view, setView] = useState(() => {
     if (isNativeApp()) return 'studio';
     return window.location.hash === '#studio' ? 'studio' : 'landing';
@@ -151,12 +169,12 @@ export default function App() {
   const [customModalOpen, setCustomModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountsModalOpen, setAccountsModalOpen] = useState(false);
+  const [appLockModalOpen, setAppLockModalOpen] = useState(false);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [updateInfo, setUpdateInfo] = useState(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [toast, setToast] = useState('');
 
-  // Mark today's auto-batch date so the 4-post daily plan stays intact until tomorrow
   useEffect(() => {
     const today = getTodayIST();
     if (activeAccount.lastAutoBatchDate !== today) {
@@ -170,12 +188,45 @@ export default function App() {
 
   useEffect(() => {
     if (isNativeApp()) {
-      StatusBar.setStyle({ style: Style.Light }).catch(() => {});
-      StatusBar.setBackgroundColor({ color: '#fcfaf7' }).catch(() => {});
+      StatusBar.setStyle({ style: isLocked ? Style.Dark : Style.Light }).catch(() => {});
+      StatusBar.setBackgroundColor({ color: isLocked ? '#141210' : '#fcfaf7' }).catch(() => {});
     }
-  }, []);
+  }, [isLocked]);
 
-  // Silent in-app update check on launch & when user returns to app
+  // Native Android app background/resume auto-lock listener
+  useEffect(() => {
+    saveLockSettings(lockSettings);
+    if (!lockSettings.enabled) return;
+
+    let sub = null;
+    if (isNativeApp()) {
+      CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (!isActive) {
+          markBackgroundTime();
+        } else if (shouldAutoLockAfterResume(lockSettings)) {
+          setIsLocked(true);
+        }
+      }).then((handle) => {
+        sub = handle;
+      });
+    }
+
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') {
+        markBackgroundTime();
+      } else if (shouldAutoLockAfterResume(lockSettings)) {
+        setIsLocked(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    return () => {
+      if (sub) sub.remove();
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [lockSettings]);
+
+  // Silent in-app update check on launch & resume
   useEffect(() => {
     let mounted = true;
     const runCheck = async () => {
@@ -185,7 +236,6 @@ export default function App() {
       }
     };
     runCheck();
-
     const onVisibility = () => {
       if (document.visibilityState === 'visible') runCheck();
     };
@@ -232,7 +282,7 @@ export default function App() {
       setUpdateInfo(result);
       showToast(`New version v${result.latestVersion} ready!`);
     } else {
-      showToast(`You are on the latest version (v${result.currentVersion})`);
+      showToast(`Latest version active (v${result.currentVersion})`);
     }
   };
 
@@ -329,11 +379,10 @@ export default function App() {
     const { picked, nextUsed } = pickBalancedDailyQuotes(count, category, usedIds);
     const shuffled = category === 'all' && count === 4 ? picked : shuffleArray(picked);
     const newPosts = shuffled.map((q, idx) => buildPostInstance(q, activeAccount, idx, count === 4));
-
     setUsedIds(nextUsed);
     setBatch(newPosts);
     updateActiveAccount({ lastAutoBatchDate: getTodayIST() });
-    showToast(`Generated ${newPosts.length} fresh ${newPosts.length === 1 ? 'post' : 'posts'} with captions & tags`);
+    showToast(`Generated ${newPosts.length} fresh ${newPosts.length === 1 ? 'post' : 'posts'} with captions`);
   };
 
   const handleGenerateAi = async (count = 4, category = 'all') => {
@@ -366,7 +415,6 @@ export default function App() {
     showToast('Post removed from batch');
   };
 
-  // Regenerate quote + caption + hashtags for ONE card while preserving its design & posting time slot
   const handleSwapQuote = (postId) => {
     const target = batch.find((p) => p.id === postId) || library.find((p) => p.id === postId);
     const cat = target?.category;
@@ -391,7 +439,6 @@ export default function App() {
     showToast('Regenerated quote, caption & hashtags ✓');
   };
 
-  // Regenerate ONLY the caption (cycles across 4 high-engagement growth styles)
   const handleRegenerateCaption = (postId) => {
     const target = batch.find((p) => p.id === postId) || library.find((p) => p.id === postId);
     if (!target) return;
@@ -406,7 +453,6 @@ export default function App() {
     showToast('New growth caption generated ✓');
   };
 
-  // Regenerate fresh rotated hashtags tailored to active page handle
   const handleRegenerateHashtags = (postId) => {
     const target = batch.find((p) => p.id === postId) || library.find((p) => p.id === postId);
     if (!target) return;
@@ -454,7 +500,7 @@ export default function App() {
 
   const handleAddCustomPost = (post) => {
     setBatch((prev) => [post, ...prev]);
-    showToast('Custom quote added to today’s batch');
+    showToast('Custom quote added');
   };
 
   const handleApplyStyleToAll = (templateId) => {
@@ -465,6 +511,16 @@ export default function App() {
     setUsedIds([]);
     showToast('Quote freshness history reset');
   };
+
+  if (isLocked && lockSettings.enabled) {
+    return (
+      <LockScreen
+        lockSettings={lockSettings}
+        brandLogo={BRAND_LOGO_URL}
+        onUnlock={() => setIsLocked(false)}
+      />
+    );
+  }
 
   return (
     <>
@@ -504,6 +560,9 @@ export default function App() {
           }}
           onOpenCustomModal={() => setCustomModalOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenAppLock={() => setAppLockModalOpen(true)}
+          onLockNow={() => setIsLocked(true)}
+          lockEnabled={lockSettings.enabled}
           onCheckUpdate={handleManualUpdateCheck}
           checkingUpdate={checkingUpdate}
           onBackToLanding={backToLanding}
@@ -520,6 +579,18 @@ export default function App() {
         onAddAccount={handleAddAccount}
         onUpdateAccount={handleUpdateAccountById}
         onDeleteAccount={handleDeleteAccount}
+        showToast={showToast}
+      />
+
+      <AppLockModal
+        isOpen={appLockModalOpen}
+        onClose={() => setAppLockModalOpen(false)}
+        lockSettings={lockSettings}
+        onSaveLockSettings={(next) => {
+          setLockSettings(next);
+          if (!next.enabled) setIsLocked(false);
+        }}
+        onLockNow={() => setIsLocked(true)}
         showToast={showToast}
       />
 
@@ -544,6 +615,11 @@ export default function App() {
         onCheckUpdate={handleManualUpdateCheck}
         checkingUpdate={checkingUpdate}
         updateInfo={updateInfo}
+        onOpenAppLock={() => {
+          setSettingsOpen(false);
+          setAppLockModalOpen(true);
+        }}
+        lockEnabled={lockSettings.enabled}
       />
 
       {toast && (
