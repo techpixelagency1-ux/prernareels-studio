@@ -38,8 +38,7 @@ object InAppUpdater {
         var lastErr = "No internet connection"
         for (src in sources) {
             try {
-                val conn = openWithRedirects(src, connectMs = 7000, readMs = 7000)
-                conn.setRequestProperty("Cache-Control", "no-cache")
+                val conn = openWithRedirects(src, connectMs = 7000, readMs = 7000, noCache = true)
                 val code = conn.responseCode
                 if (code == 200) {
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -165,14 +164,24 @@ object InAppUpdater {
         true
     }.getOrDefault(false)
 
-    private fun openWithRedirects(startUrl: String, connectMs: Int, readMs: Int): HttpURLConnection {
+    private fun openWithRedirects(
+        startUrl: String,
+        connectMs: Int,
+        readMs: Int,
+        noCache: Boolean = false,
+    ): HttpURLConnection {
         var current = startUrl
         repeat(6) {
             val conn = (URL(current).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = connectMs
                 readTimeout = readMs
+                useCaches = !noCache
                 setRequestProperty("User-Agent", "PrernaReelsStudio/$APP_VERSION (Android)")
+                if (noCache) {
+                    setRequestProperty("Cache-Control", "no-cache, no-store")
+                    setRequestProperty("Pragma", "no-cache")
+                }
             }
             val code = conn.responseCode
             if (code in listOf(301, 302, 303, 307, 308)) {
@@ -187,6 +196,12 @@ object InAppUpdater {
         return (URL(current).openConnection() as HttpURLConnection).apply {
             connectTimeout = connectMs
             readTimeout = readMs
+            useCaches = !noCache
+            setRequestProperty("User-Agent", "PrernaReelsStudio/$APP_VERSION (Android)")
+            if (noCache) {
+                setRequestProperty("Cache-Control", "no-cache, no-store")
+                setRequestProperty("Pragma", "no-cache")
+            }
         }
     }
 
