@@ -1,14 +1,29 @@
 const KEYS = {
-  brand: 'prernareels_brand_v1',
-  batch: 'prernareels_batch_v1',
-  library: 'prernareels_library_v1',
-  usedIds: 'prernareels_used_ids_v1',
-  streak: 'prernareels_streak_v1',
+  accounts: 'prernareels_accounts_v2',
+  activeAccountId: 'prernareels_active_account_v2',
+  legacyBrand: 'prernareels_brand_v1',
+  legacyBatch: 'prernareels_batch_v1',
+  legacyLibrary: 'prernareels_library_v1',
+  legacyUsedIds: 'prernareels_used_ids_v1',
+  legacyStreak: 'prernareels_streak_v1',
 };
+
+export const AVATAR_COLORS = [
+  { id: 'gold', label: 'Warm Gold', bg: 'linear-gradient(135deg, #f3d26c, #dca236)', fg: '#1e1a17' },
+  { id: 'terracotta', label: 'Terracotta', bg: 'linear-gradient(135deg, #b85d4d, #8c3a2b)', fg: '#fffdf9' },
+  { id: 'espresso', label: 'Espresso', bg: 'linear-gradient(135deg, #3c322c, #1e1916)', fg: '#f6efe4' },
+  { id: 'sage', label: 'Sage Green', bg: 'linear-gradient(135deg, #5c8a72, #365a48)', fg: '#fffdf9' },
+  { id: 'rose', label: 'Dusty Rose', bg: 'linear-gradient(135deg, #c98f8d, #9b6463)', fg: '#fffdf9' },
+];
 
 export const DEFAULT_BRAND_SETTINGS = {
   displayName: 'प्रेरणा रील्स',
   handle: '@prernareels',
+  bio: 'हर एहसास, हर सफ़र के लिए सच्चे हिंदी अल्फ़ाज़ ✍️\nदैनिक प्रेरणा • शायरी • जीवन की बातें',
+  avatarColor: 'gold',
+  followersCount: 44,
+  followingCount: 1,
+  basePostCount: 50,
   lockDesign: true,
   lockedTemplateId: 'torn_blush',
   fontId: 'tiro',
@@ -21,6 +36,12 @@ export const DEFAULT_BRAND_SETTINGS = {
   geminiApiKey: '',
   dailyCount: 3,
   defaultCategory: 'all',
+  // Optional official Meta Instagram Graph API fields (Business/Creator account linked to FB Page)
+  igUserId: '',
+  igAccessToken: '',
+  igConnectionStatus: 'manual', // 'manual' | 'connected'
+  igConnectedUsername: '',
+  igLastChecked: null,
 };
 
 function safeRead(key, fallback) {
@@ -41,47 +62,105 @@ function safeWrite(key, value) {
   }
 }
 
-export function loadBrandSettings() {
-  return { ...DEFAULT_BRAND_SETTINGS, ...safeRead(KEYS.brand, {}) };
+function accountKey(accountId, slice) {
+  return `prernareels_acc_${accountId}_${slice}_v2`;
 }
 
-export function saveBrandSettings(settings) {
-  safeWrite(KEYS.brand, settings);
+export function createDefaultAccount(overrides = {}) {
+  const id = overrides.id || `acc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  return {
+    id,
+    createdAt: new Date().toISOString(),
+    ...DEFAULT_BRAND_SETTINGS,
+    ...overrides,
+  };
 }
 
-export function loadCurrentBatch() {
-  return safeRead(KEYS.batch, []);
+export function loadAccounts() {
+  const existing = safeRead(KEYS.accounts, null);
+  if (Array.isArray(existing) && existing.length > 0) {
+    return existing.map((a) => ({ ...DEFAULT_BRAND_SETTINGS, ...a }));
+  }
+
+  // Migrate legacy v1 data seamlessly into @prernareels account
+  const legacyBrand = safeRead(KEYS.legacyBrand, null);
+  const primary = createDefaultAccount({
+    id: 'prernareels-main',
+    ...(legacyBrand || {}),
+  });
+  const list = [primary];
+  safeWrite(KEYS.accounts, list);
+  safeWrite(KEYS.activeAccountId, primary.id);
+
+  // Move legacy batch/library/used/streak if present
+  const legacyBatch = safeRead(KEYS.legacyBatch, null);
+  const legacyLibrary = safeRead(KEYS.legacyLibrary, null);
+  const legacyUsedIds = safeRead(KEYS.legacyUsedIds, null);
+  const legacyStreak = safeRead(KEYS.legacyStreak, null);
+
+  if (Array.isArray(legacyBatch) && legacyBatch.length > 0) {
+    safeWrite(accountKey(primary.id, 'batch'), legacyBatch);
+  }
+  if (Array.isArray(legacyLibrary) && legacyLibrary.length > 0) {
+    safeWrite(accountKey(primary.id, 'library'), legacyLibrary);
+  }
+  if (Array.isArray(legacyUsedIds) && legacyUsedIds.length > 0) {
+    safeWrite(accountKey(primary.id, 'usedIds'), legacyUsedIds);
+  }
+  if (legacyStreak) {
+    safeWrite(accountKey(primary.id, 'streak'), legacyStreak);
+  }
+
+  return list;
 }
 
-export function saveCurrentBatch(batch) {
-  safeWrite(KEYS.batch, batch);
+export function saveAccounts(accounts) {
+  safeWrite(KEYS.accounts, accounts);
 }
 
-export function loadLibrary() {
-  return safeRead(KEYS.library, []);
+export function loadActiveAccountId(accounts = []) {
+  const saved = safeRead(KEYS.activeAccountId, null);
+  if (saved && accounts.some((a) => a.id === saved)) return saved;
+  return accounts[0]?.id || 'prernareels-main';
 }
 
-export function saveLibrary(library) {
-  safeWrite(KEYS.library, library);
+export function saveActiveAccountId(id) {
+  safeWrite(KEYS.activeAccountId, id);
 }
 
-export function loadUsedIds() {
-  return safeRead(KEYS.usedIds, []);
+export function loadCurrentBatch(accountId = 'prernareels-main') {
+  return safeRead(accountKey(accountId, 'batch'), []);
 }
 
-export function saveUsedIds(ids) {
-  safeWrite(KEYS.usedIds, ids);
+export function saveCurrentBatch(accountId, batch) {
+  safeWrite(accountKey(accountId, 'batch'), batch);
 }
 
-export function loadStreak() {
-  return safeRead(KEYS.streak, { count: 0, lastDate: null, totalPosted: 0 });
+export function loadLibrary(accountId = 'prernareels-main') {
+  return safeRead(accountKey(accountId, 'library'), []);
 }
 
-export function recordPostedStreak(current) {
+export function saveLibrary(accountId, library) {
+  safeWrite(accountKey(accountId, 'library'), library);
+}
+
+export function loadUsedIds(accountId = 'prernareels-main') {
+  return safeRead(accountKey(accountId, 'usedIds'), []);
+}
+
+export function saveUsedIds(accountId, ids) {
+  safeWrite(accountKey(accountId, 'usedIds'), ids);
+}
+
+export function loadStreak(accountId = 'prernareels-main') {
+  return safeRead(accountKey(accountId, 'streak'), { count: 0, lastDate: null, totalPosted: 0 });
+}
+
+export function recordPostedStreak(accountId, current) {
   const today = new Date().toISOString().slice(0, 10);
   if (current.lastDate === today) {
     const next = { ...current, totalPosted: (current.totalPosted || 0) + 1 };
-    safeWrite(KEYS.streak, next);
+    safeWrite(accountKey(accountId, 'streak'), next);
     return next;
   }
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
@@ -91,6 +170,22 @@ export function recordPostedStreak(current) {
     lastDate: today,
     totalPosted: (current.totalPosted || 0) + 1,
   };
-  safeWrite(KEYS.streak, next);
+  safeWrite(accountKey(accountId, 'streak'), next);
   return next;
+}
+
+export function deleteAccountData(accountId) {
+  try {
+    localStorage.removeItem(accountKey(accountId, 'batch'));
+    localStorage.removeItem(accountKey(accountId, 'library'));
+    localStorage.removeItem(accountKey(accountId, 'usedIds'));
+    localStorage.removeItem(accountKey(accountId, 'streak'));
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
+
+// Keep convenient avatar helper
+export function getAvatarTheme(colorId) {
+  return AVATAR_COLORS.find((c) => c.id === colorId) || AVATAR_COLORS[0];
 }

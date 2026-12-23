@@ -1,14 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import LandingView from './components/LandingView';
 import StudioView from './components/StudioView';
 import CustomQuoteModal from './components/CustomQuoteModal';
 import SettingsModal from './components/SettingsModal';
+import AccountsModal from './components/AccountsModal';
 import { CURATED_QUOTES } from './data/quotes';
 import { TEMPLATES } from './data/templates';
 import { generateQuotesWithGemini } from './utils/aiGenerator';
+import { isNativeApp } from './utils/nativeShare';
 import {
-  loadBrandSettings,
-  saveBrandSettings,
+  createDefaultAccount,
+  deleteAccountData,
+  loadAccounts,
+  saveAccounts,
+  loadActiveAccountId,
+  saveActiveAccountId,
   loadCurrentBatch,
   saveCurrentBatch,
   loadLibrary,
@@ -53,43 +60,123 @@ function buildPostInstance(quote, brandSettings, index = 0) {
   };
 }
 
+function initBatchForAccount(account) {
+  const existing = loadCurrentBatch(account.id);
+  if (Array.isArray(existing) && existing.length > 0) return existing;
+  return CURATED_QUOTES.slice(0, 3).map((q, idx) => buildPostInstance(q, account, idx));
+}
+
 export default function App() {
-  const [view, setView] = useState(() => (window.location.hash === '#studio' ? 'studio' : 'landing'));
-  const [brandSettings, setBrandSettings] = useState(() => loadBrandSettings());
-  const [batch, setBatch] = useState(() => {
-    const existing = loadCurrentBatch();
-    if (existing.length > 0) return existing;
-    const defaults = loadBrandSettings();
-    return CURATED_QUOTES.slice(0, 3).map((q, idx) => buildPostInstance(q, defaults, idx));
+  const [accounts, setAccounts] = useState(() => loadAccounts());
+  const [activeAccountId, setActiveAccountId] = useState(() => loadActiveAccountId(loadAccounts()));
+
+  const activeAccount = useMemo(
+    () => accounts.find((a) => a.id === activeAccountId) || accounts[0],
+    [accounts, activeAccountId]
+  );
+
+  // Open directly into Studio on the native Android APK for instant productivity
+  const [view, setView] = useState(() => {
+    if (isNativeApp()) return 'studio';
+    return window.location.hash === '#studio' ? 'studio' : 'landing';
   });
-  const [library, setLibrary] = useState(() => loadLibrary());
-  const [usedIds, setUsedIds] = useState(() => loadUsedIds());
-  const [streak, setStreak] = useState(() => loadStreak());
+
+  const [batch, setBatch] = useState(() => initBatchForAccount(activeAccount));
+  const [library, setLibrary] = useState(() => loadLibrary(activeAccount.id));
+  const [usedIds, setUsedIds] = useState(() => loadUsedIds(activeAccount.id));
+  const [streak, setStreak] = useState(() => loadStreak(activeAccount.id));
   const [customModalOpen, setCustomModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountsModalOpen, setAccountsModalOpen] = useState(false);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [toast, setToast] = useState('');
 
   useEffect(() => {
-    saveBrandSettings(brandSettings);
-  }, [brandSettings]);
+    if (isNativeApp()) {
+      StatusBar.setStyle({ style: Style.Light }).catch(() => {});
+      StatusBar.setBackgroundColor({ color: '#fcfaf7' }).catch(() => {});
+    }
+  }, []);
 
   useEffect(() => {
-    saveCurrentBatch(batch);
-  }, [batch]);
+    saveAccounts(accounts);
+  }, [accounts]);
 
   useEffect(() => {
-    saveLibrary(library);
-  }, [library]);
+    saveActiveAccountId(activeAccountId);
+  }, [activeAccountId]);
 
   useEffect(() => {
-    saveUsedIds(usedIds);
-  }, [usedIds]);
+    saveCurrentBatch(activeAccount.id, batch);
+  }, [activeAccount.id, batch]);
+
+  useEffect(() => {
+    saveLibrary(activeAccount.id, library);
+  }, [activeAccount.id, library]);
+
+  useEffect(() => {
+    saveUsedIds(activeAccount.id, usedIds);
+  }, [activeAccount.id, usedIds]);
 
   const showToast = (msg) => {
     setToast(msg);
     window.clearTimeout(window.__prernaToastTimer);
-    window.__prernaToastTimer = window.setTimeout(() => setToast(''), 2600);
+    window.__prernaToastTimer = window.setTimeout(() => setToast(''), 2700);
+  };
+
+  const updateActiveAccount = (nextBrandOrPatch) => {
+    setAccounts((prev) =>
+      prev.map((acc) =>
+        acc.id === activeAccount.id
+          ? typeof nextBrandOrPatch === 'function'
+            ? nextBrandOrPatch(acc)
+            : { ...acc, ...nextBrandOrPatch }
+          : acc
+      )
+    );
+  };
+
+  const handleUpdateAccountById = (accountId, patch) => {
+    setAccounts((prev) =>
+      prev.map((acc) => (acc.id === accountId ? { ...acc, ...patch } : acc))
+    );
+  };
+
+  const handleSwitchAccount = (accountId) => {
+    if (accountId === activeAccount.id) return;
+    const nextAcc = accounts.find((a) => a.id === accountId);
+    if (!nextAcc) return;
+    setActiveAccountId(accountId);
+    setBatch(initBatchForAccount(nextAcc));
+    setLibrary(loadLibrary(accountId));
+    setUsedIds(loadUsedIds(accountId));
+    setStreak(loadStreak(accountId));
+  };
+
+  const handleAddAccount = (overrides) => {
+    const newAcc = createDefaultAccount(overrides);
+    setAccounts((prev) => [...prev, newAcc]);
+    setActiveAccountId(newAcc.id);
+    setBatch(CURATED_QUOTES.slice(0, 3).map((q, idx) => buildPostInstance(q, newAcc, idx)));
+    setLibrary([]);
+    setUsedIds([]);
+    setStreak({ count: 0, lastDate: null, totalPosted: 0 });
+  };
+
+  const handleDeleteAccount = (accountId) => {
+    if (accounts.length <= 1) return;
+    const remaining = accounts.filter((a) => a.id !== accountId);
+    deleteAccountData(accountId);
+    setAccounts(remaining);
+    if (activeAccountId === accountId) {
+      const next = remaining[0];
+      setActiveAccountId(next.id);
+      setBatch(initBatchForAccount(next));
+      setLibrary(loadLibrary(next.id));
+      setUsedIds(loadUsedIds(next.id));
+      setStreak(loadStreak(next.id));
+    }
+    showToast('Instagram page removed');
   };
 
   const openStudio = () => {
@@ -105,8 +192,7 @@ export default function App() {
   };
 
   const handleSelectTemplateFromLanding = (templateId) => {
-    const nextBrand = { ...brandSettings, lockedTemplateId: templateId, lockDesign: true };
-    setBrandSettings(nextBrand);
+    updateActiveAccount({ lockedTemplateId: templateId, lockDesign: true });
     setBatch((prev) => prev.map((p) => ({ ...p, templateId })));
     openStudio();
     showToast('Fixed signature design applied');
@@ -122,13 +208,12 @@ export default function App() {
     let nextUsed = [...usedIds];
 
     if (fresh.length < count) {
-      // Recycle cleanly once category pool is exhausted
       fresh = [...pool];
       nextUsed = nextUsed.filter((id) => !pool.some((p) => p.id === id));
     }
 
     const picked = shuffleArray(fresh).slice(0, count);
-    const newPosts = picked.map((q, idx) => buildPostInstance(q, brandSettings, idx));
+    const newPosts = picked.map((q, idx) => buildPostInstance(q, activeAccount, idx));
 
     picked.forEach((q) => {
       if (!nextUsed.includes(q.id)) nextUsed.push(q.id);
@@ -136,21 +221,21 @@ export default function App() {
 
     setUsedIds(nextUsed);
     setBatch(newPosts);
-    showToast(`Generated ${newPosts.length} fresh ${newPosts.length === 1 ? 'post' : 'posts'} with captions`);
+    showToast(`Generated ${newPosts.length} fresh ${newPosts.length === 1 ? 'post' : 'posts'} for ${activeAccount.handle}`);
   };
 
   const handleGenerateAi = async (count = 3, category = 'all') => {
     setIsGeneratingAi(true);
     try {
       const generated = await generateQuotesWithGemini({
-        apiKey: brandSettings.geminiApiKey,
+        apiKey: activeAccount.geminiApiKey,
         count,
         category,
         existingTexts: batch.map((p) => p.text),
       });
-      const newPosts = generated.map((q, idx) => buildPostInstance(q, brandSettings, idx));
+      const newPosts = generated.map((q, idx) => buildPostInstance(q, activeAccount, idx));
       setBatch(newPosts);
-      showToast(`AI created ${newPosts.length} brand-new Hindi posts`);
+      showToast(`AI created ${newPosts.length} fresh Hindi posts`);
     } catch (err) {
       showToast(err.message || 'AI generation failed');
     } finally {
@@ -202,7 +287,7 @@ export default function App() {
     });
 
     if (nextStatus === 'posted') {
-      const nextStreak = recordPostedStreak(streak);
+      const nextStreak = recordPostedStreak(activeAccount.id, streak);
       setStreak(nextStreak);
       showToast('Marked as Posted ✓ — streak updated!');
     } else {
@@ -242,14 +327,17 @@ export default function App() {
     <>
       {view === 'landing' ? (
         <LandingView
-          brandSettings={brandSettings}
+          brandSettings={activeAccount}
           onOpenStudio={openStudio}
           onSelectTemplate={handleSelectTemplateFromLanding}
         />
       ) : (
         <StudioView
-          brandSettings={brandSettings}
-          onUpdateBrand={setBrandSettings}
+          accounts={accounts}
+          activeAccount={activeAccount}
+          brandSettings={activeAccount}
+          onUpdateBrand={updateActiveAccount}
+          onOpenAccounts={() => setAccountsModalOpen(true)}
           batch={batch}
           library={library}
           streak={streak}
@@ -274,19 +362,31 @@ export default function App() {
         />
       )}
 
+      <AccountsModal
+        isOpen={accountsModalOpen}
+        onClose={() => setAccountsModalOpen(false)}
+        accounts={accounts}
+        activeAccountId={activeAccount.id}
+        onSwitchAccount={handleSwitchAccount}
+        onAddAccount={handleAddAccount}
+        onUpdateAccount={handleUpdateAccountById}
+        onDeleteAccount={handleDeleteAccount}
+        showToast={showToast}
+      />
+
       <CustomQuoteModal
         isOpen={customModalOpen}
         onClose={() => setCustomModalOpen(false)}
         onAdd={handleAddCustomPost}
-        brandSettings={brandSettings}
+        brandSettings={activeAccount}
       />
 
       <SettingsModal
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        brandSettings={brandSettings}
+        brandSettings={activeAccount}
         onSaveBrand={(next) => {
-          setBrandSettings(next);
+          updateActiveAccount(next);
           showToast('Brand settings saved');
         }}
         usedCount={usedIds.length}

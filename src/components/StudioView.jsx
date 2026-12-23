@@ -24,17 +24,31 @@ import {
   Wand2,
   X,
   Flame,
+  Users,
+  Share2,
+  Send,
+  ChevronDown,
 } from 'lucide-react';
 import { TEMPLATES, FONTS, FORMATS } from '../data/templates';
 import { CATEGORIES, optimizeHashtags } from '../data/quotes';
 import QuoteCanvas from './QuoteCanvas';
-import { renderPostToBlob, triggerDownload } from '../utils/canvasRenderer';
+import { renderPostToBlob } from '../utils/canvasRenderer';
+import { getAvatarTheme } from '../utils/storage';
+import {
+  copyTextUniversal,
+  saveBlobUniversal,
+  sharePostToInstagram,
+} from '../utils/nativeShare';
+import { publishToInstagramGraph } from '../utils/instagramService';
 
 const COUNT_PRESETS = [1, 2, 3, 5, 10];
 
 export default function StudioView({
+  accounts = [],
+  activeAccount,
   brandSettings,
   onUpdateBrand,
+  onOpenAccounts,
   batch,
   library,
   streak,
@@ -59,8 +73,11 @@ export default function StudioView({
   const [count, setCount] = useState(brandSettings.dailyCount || 3);
   const [category, setCategory] = useState(brandSettings.defaultCategory || 'all');
   const [copiedId, setCopiedId] = useState(null);
+  const [sharingId, setSharingId] = useState(null);
   const [zipping, setZipping] = useState(false);
   const [libraryFilter, setLibraryFilter] = useState('all'); // 'all' | 'posted' | 'saved'
+  const [publicImageUrl, setPublicImageUrl] = useState('');
+  const [publishingApi, setPublishingApi] = useState(false);
 
   const allPostsMap = useMemo(() => {
     const map = new Map();
@@ -69,6 +86,11 @@ export default function StudioView({
   }, [batch, library]);
 
   const selectedPost = selectedPostId ? allPostsMap.get(selectedPostId) || null : null;
+  const activeAvatar = getAvatarTheme(activeAccount?.avatarColor || brandSettings.avatarColor);
+  const activeInitial = (brandSettings.displayName || brandSettings.handle || 'P')
+    .replace(/^@/, '')
+    .trim()
+    .slice(0, 1);
 
   const handleCountChange = (val) => {
     const clamped = Math.max(1, Math.min(10, Number(val) || 1));
@@ -100,16 +122,18 @@ export default function StudioView({
     }
   };
 
+  const buildCaptionString = (post) =>
+    [post.caption?.trim(), '', post.hashtags?.trim()].filter(Boolean).join('\n');
+
   const copyFullCaption = async (post) => {
-    const text = [post.caption?.trim(), '', post.hashtags?.trim()].filter(Boolean).join('\n');
-    await navigator.clipboard?.writeText(text);
+    await copyTextUniversal(buildCaptionString(post));
     setCopiedId(post.id);
     showToast('Caption & hashtags copied');
     setTimeout(() => setCopiedId((prev) => (prev === post.id ? null : prev)), 1800);
   };
 
   const copyTagsOnly = async (post) => {
-    await navigator.clipboard?.writeText(post.hashtags || '');
+    await copyTextUniversal(post.hashtags || '');
     showToast('Hashtags copied');
   };
 
@@ -118,10 +142,10 @@ export default function StudioView({
     const bundle = batch
       .map(
         (p, idx) =>
-          `=== POST ${idx + 1} ===\nQUOTE:\n${p.text}\n\nCAPTION:\n${p.caption}\n\n${p.hashtags}`
+          `=== POST ${idx + 1} (${brandSettings.handle}) ===\nQUOTE:\n${p.text}\n\nCAPTION:\n${p.caption}\n\n${p.hashtags}`
       )
       .join('\n\n────────────────────────\n\n');
-    await navigator.clipboard?.writeText(bundle);
+    await copyTextUniversal(bundle);
     showToast(`Copied all ${batch.length} captions`);
   };
 
@@ -129,11 +153,59 @@ export default function StudioView({
     try {
       const blob = await renderPostToBlob(post, brandSettings);
       const dateStr = new Date().toISOString().slice(0, 10);
+      const slug = (brandSettings.handle || 'prernareels').replace(/[^a-z0-9_-]/gi, '').toLowerCase() || 'post';
       const suffix = indexLabel ? `-${indexLabel}` : `-${String(post.id).slice(-4)}`;
-      triggerDownload(blob, `prernareels-${dateStr}${suffix}.png`);
-      showToast('HD PNG downloaded');
+      const res = await saveBlobUniversal(blob, `${slug}-${dateStr}${suffix}.png`);
+      showToast(res.native ? 'Saved HD PNG to Documents' : 'HD PNG downloaded');
     } catch {
       showToast('Download failed — please try again');
+    }
+  };
+
+  const shareSinglePost = async (post, indexLabel = '') => {
+    setSharingId(post.id);
+    try {
+      const blob = await renderPostToBlob(post, brandSettings);
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const slug = (brandSettings.handle || 'prernareels').replace(/[^a-z0-9_-]/gi, '').toLowerCase() || 'post';
+      const suffix = indexLabel ? `-${indexLabel}` : `-${String(post.id).slice(-4)}`;
+      const result = await sharePostToInstagram(
+        blob,
+        `${slug}-${dateStr}${suffix}.png`,
+        buildCaptionString(post)
+      );
+      if (result.method === 'download-fallback') {
+        showToast('Caption copied + PNG downloaded! Open Instagram to post');
+      } else {
+        showToast('Caption copied! Choose Instagram in Share Sheet');
+      }
+    } catch {
+      showToast('Share cancelled or unavailable');
+    } finally {
+      setSharingId(null);
+    }
+  };
+
+  const handlePublishGraphApi = async (post) => {
+    if (!publicImageUrl.trim()) {
+      showToast('Paste a public HTTPS image URL first (Meta API requirement)');
+      return;
+    }
+    setPublishingApi(true);
+    try {
+      await publishToInstagramGraph({
+        igUserId: activeAccount.igUserId,
+        accessToken: activeAccount.igAccessToken,
+        imageUrl: publicImageUrl.trim(),
+        caption: buildCaptionString(post),
+      });
+      if (post.status !== 'posted') onTogglePosted(post.id);
+      setPublicImageUrl('');
+      showToast(`Published live to ${activeAccount.handle}!`);
+    } catch (err) {
+      showToast(err.message || 'Meta API publish failed');
+    } finally {
+      setPublishingApi(false);
     }
   };
 
@@ -143,6 +215,7 @@ export default function StudioView({
     try {
       const zip = new JSZip();
       const dateStr = new Date().toISOString().slice(0, 10);
+      const slug = (brandSettings.handle || 'prernareels').replace(/[^a-z0-9_-]/gi, '').toLowerCase() || 'batch';
       const captionLines = [];
 
       for (let i = 0; i < batch.length; i++) {
@@ -151,7 +224,7 @@ export default function StudioView({
         const num = String(i + 1).padStart(2, '0');
         zip.file(`post-${num}-${post.category || 'quote'}.png`, blob);
         captionLines.push(
-          `POST ${num} (${post.format || brandSettings.format})\n` +
+          `POST ${num} (${brandSettings.handle} • ${post.format || brandSettings.format})\n` +
             `QUOTE:\n${post.text}\n\n` +
             `CAPTION:\n${post.caption}\n\n` +
             `${post.hashtags}\n`
@@ -160,8 +233,12 @@ export default function StudioView({
 
       zip.file('captions-and-hashtags.txt', captionLines.join('\n================================\n\n'));
       const zipBlob = await zip.generateAsync({ type: 'blob' });
-      triggerDownload(zipBlob, `prernareels-${dateStr}-batch-${batch.length}.zip`);
-      showToast(`ZIP ready with ${batch.length} HD PNGs + captions.txt`);
+      const res = await saveBlobUniversal(zipBlob, `${slug}-${dateStr}-batch-${batch.length}.zip`);
+      showToast(
+        res.native
+          ? `ZIP saved to Documents (${batch.length} PNGs)`
+          : `ZIP ready with ${batch.length} HD PNGs + captions.txt`
+      );
     } catch {
       showToast('Could not create ZIP bundle');
     } finally {
@@ -186,27 +263,42 @@ export default function StudioView({
   const lockedTpl = TEMPLATES.find((t) => t.id === brandSettings.lockedTemplateId) || TEMPLATES[0];
 
   return (
-    <div className="studio-shell">
+    <div className="studio-shell has-bottom-nav">
       <header className="studio-topbar">
         <div className="studio-topbar-left">
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost btn-sm hide-mobile"
             onClick={onBackToLanding}
             title="Back to Landing Page"
           >
-            <ArrowLeft size={16} /> <span className="hide-mobile">Home</span>
+            <ArrowLeft size={16} /> Home
           </button>
-          <div className="studio-brand">
-            <span className="brand-monogram brand-monogram-sm" aria-hidden="true">प्र</span>
-            <div>
-              <span className="studio-brand-title">PrernaReels Studio</span>
-              <span className="studio-brand-handle">{brandSettings.handle}</span>
-            </div>
-          </div>
+
+          <button
+            type="button"
+            className="account-switcher-pill"
+            onClick={onOpenAccounts}
+            title="Switch or add Instagram pages"
+          >
+            <span
+              className="switcher-avatar"
+              style={{ background: activeAvatar.bg, color: activeAvatar.fg }}
+            >
+              {activeInitial}
+            </span>
+            <span className="switcher-text">
+              <strong>{brandSettings.displayName}</strong>
+              <small>
+                {brandSettings.handle}
+                {accounts.length > 1 ? ` · ${accounts.length} pages` : ''}
+              </small>
+            </span>
+            <ChevronDown size={14} className="switcher-chevron" />
+          </button>
         </div>
 
-        <nav className="studio-tabs" aria-label="Studio workspace views">
+        <nav className="studio-tabs hide-mobile" aria-label="Studio workspace views">
           <button
             type="button"
             className={`studio-tab ${activeTab === 'batch' ? 'is-active' : ''}`}
@@ -238,8 +330,15 @@ export default function StudioView({
         <div className="studio-topbar-right">
           <div className="streak-pill" title="Daily posting streak">
             <Flame size={14} />
-            <span>{streak.count || 0}d streak</span>
+            <span>{streak.count || 0}d</span>
           </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm hide-mobile"
+            onClick={onOpenAccounts}
+          >
+            <Users size={15} /> Pages ({accounts.length})
+          </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -380,16 +479,16 @@ export default function StudioView({
             <div className="batch-bar">
               <div>
                 <h2>
-                  Today&apos;s Generated Batch <span className="muted-count">({batch.length})</span>
+                  {brandSettings.handle} Batch <span className="muted-count">({batch.length})</span>
                 </h2>
                 <p className="batch-sub">
-                  Click <strong>Edit</strong> on any card to tweak quote text, fonts, caption, or hashtags live.
+                  Tap <strong>Share</strong> to send HD PNG + copied caption directly to Instagram, or <strong>Edit</strong> to customize.
                 </p>
               </div>
               {batch.length > 0 && (
                 <div className="batch-bar-actions">
                   <button type="button" className="btn btn-secondary btn-sm" onClick={copyAllCaptions}>
-                    <Copy size={14} /> Copy All Captions
+                    <Copy size={14} /> Copy All
                   </button>
                   <button
                     type="button"
@@ -398,7 +497,7 @@ export default function StudioView({
                     onClick={downloadAllZip}
                   >
                     <Download size={14} />
-                    {zipping ? 'Creating ZIP...' : `Download All ZIP (${batch.length})`}
+                    {zipping ? 'Creating ZIP...' : `ZIP (${batch.length})`}
                   </button>
                   <button
                     type="button"
@@ -415,8 +514,8 @@ export default function StudioView({
             {batch.length === 0 ? (
               <div className="empty-state">
                 <Sparkles size={32} strokeWidth={1.5} />
-                <h3>Ready to create today&apos;s posts</h3>
-                <p>Choose 1 to 10 posts above and click Generate to create cohesive cards with captions.</p>
+                <h3>Ready for {brandSettings.handle}</h3>
+                <p>Choose 1 to 10 posts above and tap Generate to create cohesive cards with captions.</p>
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -445,7 +544,7 @@ export default function StudioView({
                         )}
                       </div>
                       <div className="media-hover-cta">
-                        <Edit3 size={15} /> Click to Edit Card &amp; Caption
+                        <Edit3 size={14} /> Tap to Edit Card &amp; Caption
                       </div>
                     </div>
 
@@ -467,14 +566,24 @@ export default function StudioView({
                           onClick={() => copyFullCaption(post)}
                         >
                           {copiedId === post.id ? <Check size={13} /> : <Copy size={13} />}
-                          {copiedId === post.id ? 'Copied' : 'Caption'}
+                          {copiedId === post.id ? 'Copied' : 'Copy'}
                         </button>
                         <button
                           type="button"
                           className="btn btn-primary btn-xs"
-                          onClick={() => downloadSinglePost(post, String(idx + 1).padStart(2, '0'))}
+                          disabled={sharingId === post.id}
+                          onClick={() => shareSinglePost(post, String(idx + 1).padStart(2, '0'))}
                         >
-                          <Download size={13} /> PNG
+                          <Share2 size={13} /> {sharingId === post.id ? '...' : 'Share'}
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn-xs"
+                          onClick={() => downloadSinglePost(post, String(idx + 1).padStart(2, '0'))}
+                          title="Save HD PNG"
+                          aria-label="Save HD PNG"
+                        >
+                          <Download size={14} />
                         </button>
                         <button
                           type="button"
@@ -499,42 +608,71 @@ export default function StudioView({
           <section className="workspace-section">
             <div className="batch-bar">
               <div>
-                <h2>Instagram 3-Column Grid Preview</h2>
+                <h2>Instagram Grid Preview</h2>
                 <p className="batch-sub">
-                  Check how cohesive <strong>{brandSettings.handle}</strong> will look once your daily posts are published.
+                  Cohesive 3-column preview for <strong>{brandSettings.handle}</strong> ({brandSettings.displayName}).
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={handleToggleLock}
-              >
-                {brandSettings.lockDesign ? <Lock size={14} /> : <Unlock size={14} />}
-                {brandSettings.lockDesign ? 'Locked Grid Active' : 'Lock Grid Style'}
-              </button>
+              <div className="batch-bar-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={onOpenAccounts}
+                >
+                  <Users size={14} /> Switch Page
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleToggleLock}
+                >
+                  {brandSettings.lockDesign ? <Lock size={14} /> : <Unlock size={14} />}
+                  {brandSettings.lockDesign ? 'Locked' : 'Lock Style'}
+                </button>
+              </div>
             </div>
 
             <div className="ig-mockup">
               <div className="ig-profile-head">
-                <div className="ig-avatar">प्र</div>
+                <div
+                  className="ig-avatar"
+                  style={{ background: activeAvatar.bg, color: activeAvatar.fg }}
+                >
+                  {activeInitial}
+                </div>
                 <div className="ig-info">
                   <div className="ig-username">{brandSettings.handle.replace(/^@/, '')}</div>
                   <div className="ig-stats">
-                    <span><strong>{50 + library.filter((p) => p.status === 'posted').length}</strong> posts</span>
-                    <span><strong>44</strong> followers</span>
-                    <span><strong>1</strong> following</span>
+                    <span>
+                      <strong>
+                        {(brandSettings.basePostCount || 0) +
+                          library.filter((p) => p.status === 'posted').length}
+                      </strong>{' '}
+                      posts
+                    </span>
+                    <span>
+                      <strong>{brandSettings.followersCount ?? 0}</strong> followers
+                    </span>
+                    <span>
+                      <strong>{brandSettings.followingCount ?? 0}</strong> following
+                    </span>
                   </div>
                   <div className="ig-display">{brandSettings.displayName}</div>
                   <p className="ig-bio">
-                    हर एहसास, हर सफ़र के लिए सच्चे हिंदी अल्फ़ाज़ ✍️
-                    <br />
-                    दैनिक प्रेरणा • शायरी • जीवन की बातें
+                    {String(brandSettings.bio || '').split('\n').map((line, i) => (
+                      <span key={i}>
+                        {line}
+                        <br />
+                      </span>
+                    ))}
                   </p>
                 </div>
               </div>
 
               <div className="ig-grid-tabs">
-                <span className="is-active"><Grid size={16} /> POSTS</span>
+                <span className="is-active">
+                  <Grid size={16} /> POSTS
+                </span>
               </div>
 
               <div className="ig-grid">
@@ -543,10 +681,8 @@ export default function StudioView({
                     key={post.id}
                     type="button"
                     className="ig-tile"
-                    onClick={() => {
-                      setSelectedPostId(post.id);
-                    }}
-                    title="Click to edit this post"
+                    onClick={() => setSelectedPostId(post.id)}
+                    title="Tap to edit this post"
                   >
                     <QuoteCanvas
                       post={{ ...post, format: '1:1' }}
@@ -556,7 +692,7 @@ export default function StudioView({
                   </button>
                 ))}
                 {igPreviewPosts.length === 0 && (
-                  <div className="ig-empty">Generate a batch to preview your cohesive Instagram feed.</div>
+                  <div className="ig-empty">Generate a batch to preview your Instagram feed.</div>
                 )}
               </div>
             </div>
@@ -568,10 +704,8 @@ export default function StudioView({
           <section className="workspace-section">
             <div className="batch-bar">
               <div>
-                <h2>Saved &amp; Posted Archive</h2>
-                <p className="batch-sub">
-                  Every post you save or mark as posted stays here for quick re-download or caption edits.
-                </p>
+                <h2>{brandSettings.handle} Archive</h2>
+                <p className="batch-sub">Saved drafts and posted cards for this Instagram page.</p>
               </div>
               <div className="preset-row">
                 {['all', 'posted', 'saved'].map((f) => (
@@ -591,7 +725,7 @@ export default function StudioView({
               <div className="empty-state">
                 <Archive size={30} strokeWidth={1.5} />
                 <h3>No archived posts yet</h3>
-                <p>Click the checkmark (Mark Posted) or Save inside any post editor to build your archive.</p>
+                <p>Mark posts as Posted or tap Save inside the editor to keep them in this page&apos;s archive.</p>
               </div>
             ) : (
               <div className="posts-grid">
@@ -617,17 +751,18 @@ export default function StudioView({
                         </button>
                         <button
                           type="button"
-                          className="btn btn-secondary btn-xs"
-                          onClick={() => copyFullCaption(post)}
+                          className="btn btn-primary btn-xs"
+                          onClick={() => shareSinglePost(post)}
                         >
-                          <Copy size={13} /> Caption
+                          <Share2 size={13} /> Share
                         </button>
                         <button
                           type="button"
-                          className="btn btn-primary btn-xs"
+                          className="icon-btn-xs"
                           onClick={() => downloadSinglePost(post)}
+                          aria-label="Download PNG"
                         >
-                          <Download size={13} /> PNG
+                          <Download size={14} />
                         </button>
                         <button
                           type="button"
@@ -647,13 +782,45 @@ export default function StudioView({
         )}
       </main>
 
+      {/* NATIVE MOBILE BOTTOM NAVIGATION */}
+      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+        <button
+          type="button"
+          className={`mobile-nav-item ${activeTab === 'batch' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('batch')}
+        >
+          <LayoutGrid size={19} />
+          <span>Create</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-nav-item ${activeTab === 'grid' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('grid')}
+        >
+          <Grid size={19} />
+          <span>IG Grid</span>
+        </button>
+        <button type="button" className="mobile-nav-item" onClick={onOpenAccounts}>
+          <Users size={19} />
+          <span>Pages ({accounts.length})</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-nav-item ${activeTab === 'library' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('library')}
+        >
+          <Archive size={19} />
+          <span>Library</span>
+        </button>
+      </nav>
+
       {/* LIVE POST EDITOR DRAWER */}
       {selectedPost && (
         <div className="editor-backdrop" role="dialog" aria-modal="true" aria-label="Edit post">
           <aside className="editor-drawer">
             <div className="editor-header">
               <div>
-                <p className="eyebrow">LIVE EDITOR</p>
+                <p className="eyebrow">LIVE EDITOR · {brandSettings.handle}</p>
                 <h3>Edit Quote, Design &amp; Caption</h3>
               </div>
               <button
@@ -676,17 +843,18 @@ export default function StudioView({
                   <button
                     type="button"
                     className="btn btn-primary"
-                    onClick={() => downloadSinglePost(selectedPost)}
+                    disabled={sharingId === selectedPost.id}
+                    onClick={() => shareSinglePost(selectedPost)}
                   >
-                    <Download size={15} /> Download HD PNG
+                    <Share2 size={15} />
+                    {sharingId === selectedPost.id ? 'Preparing...' : 'Share to IG'}
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    onClick={() => copyFullCaption(selectedPost)}
+                    onClick={() => downloadSinglePost(selectedPost)}
                   >
-                    {copiedId === selectedPost.id ? <Check size={15} /> : <Copy size={15} />}
-                    {copiedId === selectedPost.id ? 'Copied!' : 'Copy Caption'}
+                    <Download size={15} /> Save PNG
                   </button>
                 </div>
 
@@ -694,24 +862,32 @@ export default function StudioView({
                   <button
                     type="button"
                     className="text-btn"
+                    onClick={() => copyFullCaption(selectedPost)}
+                  >
+                    {copiedId === selectedPost.id ? <Check size={14} /> : <Copy size={14} />}
+                    {copiedId === selectedPost.id ? 'Copied!' : 'Copy Caption'}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-btn"
                     onClick={() => onTogglePosted(selectedPost.id)}
                   >
                     <CheckCircle2 size={14} />
-                    {selectedPost.status === 'posted' ? 'Marked as Posted ✓' : 'Mark as Posted'}
+                    {selectedPost.status === 'posted' ? 'Posted ✓' : 'Mark Posted'}
                   </button>
                   <button
                     type="button"
                     className="text-btn"
                     onClick={() => onSaveToLibrary(selectedPost)}
                   >
-                    <Bookmark size={14} /> Save to Library
+                    <Bookmark size={14} /> Save
                   </button>
                   <button
                     type="button"
                     className="text-btn"
                     onClick={() => onSwapQuote(selectedPost.id)}
                   >
-                    <RefreshCw size={14} /> Swap Quote
+                    <RefreshCw size={14} /> Swap
                   </button>
                   <button
                     type="button"
@@ -913,6 +1089,31 @@ export default function StudioView({
                     onChange={(e) => onUpdatePost(selectedPost.id, { hashtags: e.target.value })}
                   />
                 </div>
+
+                {activeAccount?.igConnectionStatus === 'connected' && (
+                  <div className="info-box publish-box">
+                    <div className="info-box-head">
+                      <span className="inline-flex-center">
+                        <Send size={14} /> Direct Publish via Meta Graph API
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="https://... (hosted image URL required by Meta)"
+                      value={publicImageUrl}
+                      onChange={(e) => setPublicImageUrl(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={publishingApi}
+                      onClick={() => handlePublishGraphApi(selectedPost)}
+                    >
+                      <Send size={14} />
+                      {publishingApi ? 'Publishing...' : `Publish to ${activeAccount.handle}`}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </aside>

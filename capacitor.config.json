@@ -1,0 +1,18 @@
+{
+  "appId": "com.prernareels.studio",
+  "appName": "PrernaReels Studio",
+  "webDir": "dist",
+  "backgroundColor": "#f6f2ec",
+  "android": {
+    "backgroundColor": "#f6f2ec",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "LIGHT",
+      "backgroundColor": "#fcfaf7"
+    }
+  }
+}
