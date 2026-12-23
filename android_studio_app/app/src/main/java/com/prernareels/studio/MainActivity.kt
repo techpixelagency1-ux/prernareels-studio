@@ -1432,6 +1432,15 @@ private fun PrernaReelsNativeApp(
                                     }
                                 }
                             }
+
+                            4 -> { // ANIMATED TEXT REELS STUDIO (9:16 MP4)
+                                ReelsScreen(
+                                    active = active,
+                                    batch = batch,
+                                    repo = repo,
+                                    onExternalAction = onExternalAction,
+                                )
+                            }
                         }
                     }
                 }

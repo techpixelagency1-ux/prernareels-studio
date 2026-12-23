@@ -189,6 +189,7 @@ fun FloatingGlassBottomBar(
 ) {
     val items = listOf(
         Triple("Home", Icons.Default.Home, 0),
+        Triple("Reels", Icons.Default.MovieCreation, 4),
         Triple("Styles", Icons.Default.AutoAwesomeMosaic, 1),
         Triple("IG Grid", Icons.Default.GridView, 2),
         Triple("Pages", Icons.Default.SwitchAccount, 3),
@@ -197,7 +198,7 @@ fun FloatingGlassBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -210,7 +211,7 @@ fun FloatingGlassBottomBar(
                     )
                 )
                 .border(1.dp, GlassPalette.GlassBorder, RoundedCornerShape(28.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -238,23 +239,11 @@ fun FloatingGlassBottomBar(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         label,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                         color = if (sel) GlassPalette.Gold else Color(0x99FFFFFF),
                     )
                 }
-            }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { onMenuClick() }
-                    .padding(vertical = 7.dp),
-            ) {
-                Icon(Icons.Default.Menu, "Menu", tint = Color(0xCCFFFFFF), modifier = Modifier.size(21.dp))
-                Spacer(Modifier.height(2.dp))
-                Text("Menu", fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = Color(0xAAFFFFFF))
             }
         }
     }
@@ -343,6 +332,7 @@ fun GlassDrawerContent(
                 modifier = Modifier.padding(start = 8.dp, bottom = 6.dp),
             )
             DrawerRow(Icons.Outlined.Home, "Today's Studio", "$batchCount", currentTab == 0) { onNavigate(0) }
+            DrawerRow(Icons.Outlined.MovieCreation, "Animated Reels Studio", "NEW", currentTab == 4, tint = GlassPalette.Gold) { onNavigate(4) }
             DrawerRow(Icons.Outlined.AutoAwesomeMosaic, "Signature Templates", null, currentTab == 1) { onNavigate(1) }
             DrawerRow(Icons.Outlined.GridView, "Instagram Grid Preview", null, currentTab == 2) { onNavigate(2) }
             DrawerRow(Icons.Outlined.Bookmarks, "Saved & Posted Archive", "$archiveCount", false) { onOpenArchive() }
