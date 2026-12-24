@@ -2,7 +2,7 @@
   "version": "7.0.0",
   "minApkVersion": "6.0.0",
   "apkVersion": "7.0.0",
-  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v6.0-AndroidStudio.apk",
+  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v7.0-AndroidStudio.apk",
   "updatedAt": "2026-12-24",
   "notes": "v7.0: Hidden Owner Admin Gate & Admin Panel, Customer Setup Wizard, IP/Device Per-User Messaging Inbox, and English + Hindi Support!"
 }
