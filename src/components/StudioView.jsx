@@ -1145,6 +1145,14 @@ export default function StudioView({
                     />
                     <span>@handle</span>
                   </label>
+                  <label className="toggle-item">
+                    <input
+                      type="checkbox"
+                      checked={selectedPost.showSignature ?? brandSettings.showSignature ?? true}
+                      onChange={(e) => onUpdatePost(selectedPost.id, { showSignature: e.target.checked })}
+                    />
+                    <span>Pen Signature</span>
+                  </label>
                 </div>
 
                 <hr className="editor-divider" />

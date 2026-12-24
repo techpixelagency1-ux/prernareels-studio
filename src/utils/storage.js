@@ -31,6 +31,7 @@ export const DEFAULT_BRAND_SETTINGS = {
   showHeader: true,
   showQuoteMark: true,
   showWatermark: true,
+  showSignature: true,
   fontSizeScale: 1,
   defaultAuthor: '',
   geminiApiKey: '',

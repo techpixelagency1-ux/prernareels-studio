@@ -581,6 +581,12 @@ fun EditorScreen(
                                     colors = glassChipColors(),
                                     label = { Text("@handle", fontSize = 11.5.sp) },
                                 )
+                                FilterChip(
+                                    selected = draft.showSignature,
+                                    onClick = { update(draft.copy(showSignature = !draft.showSignature)) },
+                                    colors = glassChipColors(),
+                                    label = { Text("Pen Sign", fontSize = 11.5.sp) },
+                                )
                             }
                             Text("Text Size (${(draft.textSizeScale * 100).toInt()}%)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                             Slider(

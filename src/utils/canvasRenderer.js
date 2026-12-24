@@ -221,9 +221,11 @@ export async function renderQuoteCard(canvas, post, brandSettings, options = {})
   const showHeader = post.showHeader ?? brandSettings.showHeader ?? true;
   const showQuoteMark = post.showQuoteMark ?? brandSettings.showQuoteMark ?? true;
   const showWatermark = post.showWatermark ?? brandSettings.showWatermark ?? true;
-  const topLabel = (post.topLabel ?? brandSettings.displayName ?? 'प्रेरणा रील्स').trim();
-  const handle = (post.handle ?? brandSettings.handle ?? '@prernareels').trim();
+  const showSignature = post.showSignature ?? brandSettings.showSignature ?? true;
+  const topLabel = (post.topLabel ?? brandSettings.displayName ?? 'My Studio').trim();
+  const handle = (post.handle ?? brandSettings.handle ?? '@mystudio').trim();
   const author = (post.author ?? '').trim();
+  const signatureText = author || topLabel;
   const align = post.align || 'center';
   const sizeScale = post.fontSizeScale ?? brandSettings.fontSizeScale ?? 1;
 
@@ -294,26 +296,30 @@ export async function renderQuoteCard(canvas, post, brandSettings, options = {})
 
   cursorY += textBlockH;
 
-  // Optional Author / Signature Line
-  if (author) {
+  // Cursive Pen Signature (Page Name or Author) with toggle
+  if (showSignature && signatureText) {
     ctx.shadowBlur = 0;
-    const authY = cursorY + 26 * scale;
-    const authFont = Math.round(25 * scale);
-    ctx.font = `500 ${authFont}px "Noto Serif Devanagari", "DM Sans", serif`;
+    const authY = cursorY + 34 * scale;
+    const sigFont = Math.round(36 * scale);
+    ctx.font = `italic 700 ${sigFont}px "Dancing Script", "Kalam", "Brush Script MT", cursive`;
     ctx.fillStyle = template.mutedColor;
     ctx.textAlign = align;
-    ctx.fillText(author.startsWith('—') ? author : `— ${author}`, textX, authY);
+    const label = signatureText.startsWith('—') ? signatureText : `~ ${signatureText}`;
+    ctx.fillText(label, textX, authY);
 
-    // Hairline accent bar above author
-    const barW = 44 * scale;
+    // Subtle cursive pen underline stroke
+    const sigW = Math.min(innerW * 0.65, ctx.measureText(label).width);
     const barX =
-      align === 'left' ? -innerW / 2 : align === 'right' ? innerW / 2 - barW : -barW / 2;
-    ctx.strokeStyle = template.borderColor;
+      align === 'left' ? -innerW / 2 : align === 'right' ? innerW / 2 - sigW : -sigW / 2;
+    ctx.save();
+    ctx.strokeStyle = template.mutedColor;
+    ctx.globalAlpha = 0.45;
     ctx.lineWidth = Math.max(1.2, 1.8 * scale);
     ctx.beginPath();
-    ctx.moveTo(barX, cursorY + 4 * scale);
-    ctx.lineTo(barX + barW, cursorY + 4 * scale);
+    ctx.moveTo(barX, authY + 14 * scale);
+    ctx.quadraticCurveTo(barX + sigW * 0.5, authY + 19 * scale, barX + sigW, authY + 12 * scale);
     ctx.stroke();
+    ctx.restore();
   }
 
   ctx.restore();

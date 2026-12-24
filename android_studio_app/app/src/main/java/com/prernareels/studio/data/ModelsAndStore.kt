@@ -213,6 +213,7 @@ data class PostItem(
     val bgDim: Float = 0f, // -0.5..0.5
     val showQuoteMark: Boolean = true,
     val showWatermark: Boolean = true,
+    val showSignature: Boolean = true,
     val showLogo: Boolean = true,
     val logoPos: LogoPosition = LogoPosition.TOP_RIGHT,
     val logoShape: LogoShape = LogoShape.CIRCLE,
@@ -232,7 +233,7 @@ data class PostItem(
         put("textColorInt", textColorInt); put("textSizeScale", textSizeScale.toDouble())
         put("lineSpacing", lineSpacing.toDouble()); put("align", align)
         put("bgDim", bgDim.toDouble()); put("showQuoteMark", showQuoteMark)
-        put("showWatermark", showWatermark); put("showLogo", showLogo)
+        put("showWatermark", showWatermark); put("showSignature", showSignature); put("showLogo", showLogo)
         put("logoPos", logoPos.name); put("logoShape", logoShape.name)
         put("logoSize", logoSize.toDouble()); put("showHeaderText", showHeaderText)
         put("isPosted", isPosted); put("slotTime", slotTime); put("slotLabel", slotLabel)
@@ -260,6 +261,7 @@ data class PostItem(
             bgDim = j.optDouble("bgDim", 0.0).toFloat(),
             showQuoteMark = j.optBoolean("showQuoteMark", true),
             showWatermark = j.optBoolean("showWatermark", true),
+            showSignature = j.optBoolean("showSignature", true),
             showLogo = j.optBoolean("showLogo", true),
             logoPos = runCatching { LogoPosition.valueOf(j.optString("logoPos", "TOP_RIGHT")) }.getOrDefault(LogoPosition.TOP_RIGHT),
             logoShape = runCatching { LogoShape.valueOf(j.optString("logoShape", "CIRCLE")) }.getOrDefault(LogoShape.CIRCLE),

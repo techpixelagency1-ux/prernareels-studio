@@ -39,6 +39,7 @@ export default function QuoteCanvas({
     post.showHeader,
     post.showQuoteMark,
     post.showWatermark,
+    post.showSignature,
     brandSettings.displayName,
     brandSettings.handle,
     brandSettings.lockedTemplateId,
@@ -47,6 +48,7 @@ export default function QuoteCanvas({
     brandSettings.showHeader,
     brandSettings.showQuoteMark,
     brandSettings.showWatermark,
+    brandSettings.showSignature,
     brandSettings.fontSizeScale,
     scale,
   ]);

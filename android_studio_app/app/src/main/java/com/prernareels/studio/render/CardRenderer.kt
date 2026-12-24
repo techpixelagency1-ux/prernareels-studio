@@ -153,8 +153,10 @@ object CardRenderer {
         val basePx = (if (tpl.isDark || hasCustomBg) 58f else 56f) * scale * post.textSizeScale
         var fontSize = basePx
         var layout: StaticLayout? = null
+        val signatureText = post.author.trim().ifBlank { account.displayName.trim() }
+        val showSig = post.showSignature && signatureText.isNotBlank()
         val quoteReserve = if (post.showQuoteMark) 56f * scale else 0f
-        val authorReserve = if (post.author.isNotBlank()) 62f * scale else 0f
+        val authorReserve = if (showSig) 66f * scale else 0f
         val maxTextH = (safeH * 0.94f - quoteReserve - authorReserve).coerceAtLeast(60f * scale)
 
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -201,20 +203,21 @@ object CardRenderer {
             cursorY += textH
         }
 
-        if (post.author.isNotBlank()) {
-            val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(110, Color.red(mutedColor), Color.green(mutedColor), Color.blue(mutedColor))
-                strokeWidth = 2f * scale
-            }
-            canvas.drawLine(-28f * scale, cursorY + 18f * scale, 28f * scale, cursorY + 18f * scale, linePaint)
+        if (showSig) {
             val aPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = mutedColor
-                textSize = 25f * scale
-                this.typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+                textSize = 34f * scale
+                this.typeface = Typeface.create("cursive", Typeface.BOLD_ITALIC)
                 textAlign = Paint.Align.CENTER
             }
-            val label = if (post.author.trim().startsWith("—")) post.author.trim() else "— ${post.author.trim()}"
-            canvas.drawText(label, 0f, cursorY + 52f * scale, aPaint)
+            val label = if (signatureText.startsWith("—") || signatureText.startsWith("~")) signatureText else "~ $signatureText"
+            canvas.drawText(label, 0f, cursorY + 46f * scale, aPaint)
+            val sigW = aPaint.measureText(label).coerceAtMost(innerW * 0.7f)
+            val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(120, Color.red(mutedColor), Color.green(mutedColor), Color.blue(mutedColor))
+                strokeWidth = 2f * scale
+            }
+            canvas.drawLine(-sigW / 2f, cursorY + 56f * scale, sigW / 2f, cursorY + 54f * scale, linePaint)
         }
 
         canvas.restore()
