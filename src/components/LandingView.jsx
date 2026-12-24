@@ -55,16 +55,36 @@ const PILLARS = [
   },
 ];
 
-export default function LandingView({ brandSettings, onOpenStudio, onSelectTemplate }) {
+export default function LandingView({ brandSettings, isAdminMode = false, onSecretLogoTap, onOpenStudio, onSelectTemplate }) {
+  const brandTitle = isAdminMode ? 'PrernaReels' : brandSettings?.displayName || 'Creator Studio';
+  const brandTag = isAdminMode ? 'Creator Studio · प्रेरणा रील्स' : 'Daily Quote & Reel Studio';
+  const handleLabel = isAdminMode ? '@prernareels' : brandSettings?.handle || '@mystudio';
+
   return (
     <div className="v3-landing">
       <header className="v3-nav">
         <div className="v3-container v3-nav-inner">
-          <div className="v3-brand">
-            <img src={BRAND_LOGO_URL} alt="PrernaReels Logo" className="v3-brand-logo" />
+          <div className="v3-brand" onClick={onSecretLogoTap} style={{ cursor: 'pointer' }}>
+            {isAdminMode ? (
+              <img src={BRAND_LOGO_URL} alt="PrernaReels Logo" className="v3-brand-logo" />
+            ) : (
+              <div
+                className="v3-brand-logo"
+                style={{
+                  display: 'grid',
+                  placeItems: 'center',
+                  background: 'linear-gradient(135deg, #f3d26c, #dca236)',
+                  color: '#1e1a17',
+                  fontWeight: 800,
+                  borderRadius: 12,
+                }}
+              >
+                {(brandTitle || 'C').charAt(0).toUpperCase()}
+              </div>
+            )}
             <div>
-              <span className="v3-brand-name">PrernaReels</span>
-              <span className="v3-brand-tag">Creator Studio · प्रेरणा रील्स</span>
+              <span className="v3-brand-name">{brandTitle}</span>
+              <span className="v3-brand-tag">{brandTag}</span>
             </div>
           </div>
 
@@ -142,7 +162,7 @@ export default function LandingView({ brandSettings, onOpenStudio, onSelectTempl
                 <h2>Curated paper textures.<br />Zero generic templates.</h2>
               </div>
               <p className="v3-section-sub">
-                Pick one fixed visual language and lock it across your entire feed so every post screams <strong>प्रेरणा रील्स</strong>.
+                Pick one fixed visual language and lock it across your entire feed so every post matches <strong>{handleLabel}</strong>.
               </p>
             </div>
 
@@ -197,11 +217,11 @@ export default function LandingView({ brandSettings, onOpenStudio, onSelectTempl
 
             <div className="v3-cta-panel">
               <div className="v3-cta-brand">
-                <img src={BRAND_LOGO_URL} alt="PrernaReels Logo" className="v3-cta-logo" />
+                {isAdminMode && <img src={BRAND_LOGO_URL} alt="PrernaReels Logo" className="v3-cta-logo" />}
                 <div>
-                  <p className="v3-eyebrow">PRERNAREELS STUDIO v3.0</p>
+                  <p className="v3-eyebrow">{isAdminMode ? 'PRERNAREELS STUDIO' : 'CREATOR STUDIO'}</p>
                   <h2>Ready to run your pages like a pro?</h2>
-                  <p>Open today&apos;s 4-post plan, lock your style, and post consistently every single day.</p>
+                  <p>Open today&apos;s post plan, lock your style, and post consistently every single day.</p>
                 </div>
               </div>
               <button type="button" className="v3-btn v3-btn-gold v3-btn-lg" onClick={onOpenStudio}>
@@ -215,10 +235,10 @@ export default function LandingView({ brandSettings, onOpenStudio, onSelectTempl
       <footer className="v3-footer">
         <div className="v3-container v3-footer-inner">
           <div className="v3-footer-brand">
-            <img src={BRAND_LOGO_URL} alt="" className="v3-pill-logo" />
-            <span><strong>PrernaReels Studio</strong> · {brandSettings.handle}</span>
+            {isAdminMode && <img src={BRAND_LOGO_URL} alt="" className="v3-pill-logo" />}
+            <span><strong>{brandTitle}</strong> · {handleLabel}</span>
           </div>
-          <span className="v3-footer-note">v3.0 · Live OTA Updates &amp; Biometric Lock</span>
+          <span className="v3-footer-note">Live OTA Updates &amp; Biometric Lock</span>
         </div>
       </footer>
     </div>

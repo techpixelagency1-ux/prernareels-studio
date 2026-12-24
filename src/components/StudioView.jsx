@@ -30,6 +30,9 @@ import {
   ChevronDown,
   ShieldCheck,
   SlidersHorizontal,
+  Shield,
+  MessageCircle,
+  Globe,
 } from 'lucide-react';
 import { TEMPLATES, FONTS, FORMATS } from '../data/templates';
 import { CATEGORIES, optimizeHashtags } from '../data/quotes';
@@ -62,6 +65,12 @@ export default function StudioView({
   accounts = [],
   activeAccount,
   brandSettings,
+  isAdminMode = false,
+  onSecretLogoTap,
+  onOpenAdminPanel,
+  onOpenInbox,
+  unreadMessages = 0,
+  onTranslatePost,
   onUpdateBrand,
   onOpenAccounts,
   batch,
@@ -310,12 +319,31 @@ export default function StudioView({
           <button
             type="button"
             className="v3-logo-home"
-            onClick={onBackToLanding}
-            title="PrernaReels Home"
+            onClick={() => {
+              onSecretLogoTap?.();
+            }}
+            onDoubleClick={onBackToLanding}
+            title={isAdminMode ? 'PrernaReels Studio (Double-click for Home)' : 'Creator Studio (Double-click for Home)'}
           >
-            <img src={BRAND_LOGO_URL} alt="PrernaReels" className="v3-topbar-logo" />
+            {isAdminMode ? (
+              <img src={BRAND_LOGO_URL} alt="PrernaReels" className="v3-topbar-logo" />
+            ) : (
+              <span
+                className="v3-topbar-logo v3-initial-avatar"
+                style={{
+                  background: activeAvatar.bg,
+                  color: activeAvatar.fg,
+                  display: 'grid',
+                  placeItems: 'center',
+                  borderRadius: 10,
+                  fontWeight: 800,
+                }}
+              >
+                {activeInitial}
+              </span>
+            )}
             <span className="v3-topbar-brand-text hide-mobile">
-              <strong>PrernaReels</strong>
+              <strong>{isAdminMode ? 'PrernaReels' : brandSettings.displayName || 'Creator'}</strong>
               <small>Studio</small>
             </span>
           </button>
@@ -373,6 +401,65 @@ export default function StudioView({
           <div className="v3-streak" title="Daily posting streak">
             <Flame size={13} /> {streak.count || 0}d
           </div>
+
+          <button
+            type="button"
+            className="v3-icon-action"
+            onClick={() =>
+              onUpdateBrand({
+                language: brandSettings.language === 'en' ? 'hi' : 'en',
+              })
+            }
+            title="Switch Language (English / Hindi)"
+            aria-label="Switch Language"
+            style={{ width: 'auto', padding: '0 8px', fontSize: 12, fontWeight: 700, gap: 4 }}
+          >
+            <Globe size={14} /> {brandSettings.language === 'en' ? 'EN' : 'हिं'}
+          </button>
+
+          <button
+            type="button"
+            className="v3-icon-action"
+            onClick={onOpenInbox}
+            title="Direct Messages / Inbox"
+            aria-label="Inbox"
+            style={{ position: 'relative' }}
+          >
+            <MessageCircle size={16} />
+            {unreadMessages > 0 && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: 2,
+                  right: 2,
+                  background: '#b85d4d',
+                  color: '#fff',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  borderRadius: 99,
+                  minWidth: 15,
+                  height: 15,
+                  display: 'grid',
+                  placeItems: 'center',
+                  padding: '0 3px',
+                }}
+              >
+                {unreadMessages}
+              </span>
+            )}
+          </button>
+
+          {isAdminMode && (
+            <button
+              type="button"
+              className="v3-icon-action is-secured"
+              onClick={onOpenAdminPanel}
+              title="Owner Admin Panel"
+              aria-label="Admin Panel"
+            >
+              <Shield size={16} />
+            </button>
+          )}
 
           <button
             type="button"

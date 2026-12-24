@@ -33,8 +33,8 @@ export default function SettingsModal({
         ? draft.handle.trim().startsWith('@')
           ? draft.handle.trim()
           : `@${draft.handle.trim()}`
-        : '@prernareels',
-      displayName: draft.displayName.trim() || 'प्रेरणा रील्स',
+        : '@mystudio',
+      displayName: draft.displayName.trim() || 'My Studio',
     });
     onClose();
   };
@@ -77,6 +77,38 @@ export default function SettingsModal({
               />
             </label>
           </div>
+
+          <div className="field-row">
+            <label className="field">
+              <span>Language / भाषा</span>
+              <select
+                value={draft.language || 'en'}
+                onChange={(e) => setDraft({ ...draft, language: e.target.value })}
+              >
+                <option value="en">English</option>
+                <option value="hi">Hindi (हिन्दी)</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Instagram Profile Link</span>
+              <input
+                type="url"
+                placeholder="https://instagram.com/yourpage"
+                value={draft.instagramLink || ''}
+                onChange={(e) => setDraft({ ...draft, instagramLink: e.target.value })}
+              />
+            </label>
+          </div>
+
+          <label className="field">
+            <span>Website / Bio Link</span>
+            <input
+              type="url"
+              placeholder="https://yourwebsite.com"
+              value={draft.websiteLink || ''}
+              onChange={(e) => setDraft({ ...draft, websiteLink: e.target.value })}
+            />
+          </label>
 
           <label className="field">
             <span>Default Signature Line (Optional)</span>

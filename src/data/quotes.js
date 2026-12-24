@@ -17,9 +17,9 @@ export const CATEGORY_HASHTAGS = {
   nazm: '#nazm #gulzar #kavita #urdupoetry #hindipoetry #shayari #poetrycommunity #ehsaas #prernareels #sukoon',
 };
 
-const BASE_TAGS = ['#prernareels', '#shayari', '#hindiquotes', '#poetry'];
+const BASE_TAGS = ['#shayari', '#hindiquotes', '#poetry'];
 
-export function optimizeHashtags(raw = '', category = 'zindagi') {
+export function optimizeHashtags(raw = '', category = 'zindagi', includePrernaTag = false) {
   const fixedText = raw
     .replace(/#sayari\b/gi, '#shayari')
     .replace(/#shayeri\b/gi, '#shayari')
@@ -30,14 +30,17 @@ export function optimizeHashtags(raw = '', category = 'zindagi') {
     .split(/\s+/)
     .map((t) => t.trim())
     .filter((t) => t.startsWith('#') && t.length > 1)
-    .map((t) => t.toLowerCase());
+    .map((t) => t.toLowerCase())
+    .filter((t) => includePrernaTag || t !== '#prernareels');
 
   const catPool = (CATEGORY_HASHTAGS[category] || CATEGORY_HASHTAGS.zindagi)
     .split(/\s+/)
-    .map((t) => t.toLowerCase());
+    .map((t) => t.toLowerCase())
+    .filter((t) => includePrernaTag || t !== '#prernareels');
 
+  const base = includePrernaTag ? ['#prernareels', ...BASE_TAGS] : BASE_TAGS;
   const merged = [];
-  for (const tag of [...existing, ...BASE_TAGS, ...catPool]) {
+  for (const tag of [...existing, ...base, ...catPool]) {
     if (!merged.includes(tag)) merged.push(tag);
     if (merged.length >= 12) break;
   }
@@ -517,9 +520,53 @@ export function generateSmartCaption(text, category = 'zindagi') {
   return `${firstLine}...\n\n${prompts[category] || prompts.zindagi}`;
 }
 
-export function generateCaptionVariant(text, category = 'zindagi', styleIdx = 0, handle = '@prernareels') {
-  const firstLine = text.split('\n')[0]?.trim() || 'आज की बात';
-  const brandTag = handle || '@prernareels';
+export function generateCaptionVariant(text, category = 'zindagi', styleIdx = 0, handle = '@mystudio', language = 'hi') {
+  const firstLine = text.split('\n')[0]?.trim() || (language === 'en' ? 'Today’s thought' : 'आज की बात');
+  const brandTag = handle || '@mystudio';
+
+  if (language === 'en') {
+    const enVariants = {
+      motivation: [
+        `${firstLine}…\n\nMost people quit right before the shift happens. Stay consistent today — quiet effort compounds.\n\nType "YES" if you needed this reminder.`,
+        `Pause and read that again ✍️\n\nSave this post for days when your energy feels low.\nFollow ${brandTag} for daily clarity & motivation.`,
+        `Success isn’t loud. It’s built in quiet mornings and consistent habits. Share this with someone chasing a big goal!`,
+        `${firstLine}…\n\nDrop a "🔥" if you’re staying focused this week.`,
+      ],
+      dil: [
+        `${firstLine}…\n\nSome feelings are never spoken out loud, yet they stay with us the longest.\n\nCan you relate? Share in the comments.`,
+        `Words straight from the heart 🤍\n\nSave this if it resonated and follow ${brandTag}.`,
+        `The right people understand even the silence between your words. Send this to someone who gets you.`,
+        `A quiet truth someone needed to hear today…\n\nLeave a "❤️" if this touched your heart.`,
+      ],
+      khamoshi: [
+        `${firstLine}…\n\nOften the calmest souls carry the deepest battles. Check in on yourself today.\n\nDo you agree?`,
+        `For everyone finding peace in silence 🌙\n\nSave this for late-night reading. Follow ${brandTag}.`,
+        `Sometimes silence is the strongest answer. Protecting your peace is never selfish.`,
+        `Silence speaks volumes when someone truly listens…\n\nDrop a "🌙" if you feel this.`,
+      ],
+      zindagi: [
+        `${firstLine}…\n\nLife teaches more through experience than any book ever could. Every chapter brings wisdom.\n\nWhat’s one lesson life taught you recently?`,
+        `A simple truth about life — save this 📌\n\nJoin ${brandTag} for daily reflections.`,
+        `Less expectation, more peace. Share this with a close friend today.`,
+        `${firstLine}…\n\nDrop a "💯" if you agree.`,
+      ],
+      aatmasamman: [
+        `${firstLine}…\n\nLove and connection matter, but never at the cost of your self-respect. Know your worth first.\n\nType "YES" if you stand by this.`,
+        `Know your value before asking the world to see it 👑\n\nSave this reminder and follow ${brandTag}.`,
+        `Walking away from where you aren’t valued is maturity, not pride.`,
+        `Stop over-explaining yourself to people committed to misunderstanding you…\n\nDrop a "💯" below.`,
+      ],
+      nazm: [
+        `${firstLine}…\n\nSome lines linger like evening light. Read slowly and let it settle.\n\nWhich memory feels timeless to you?`,
+        `Poetry for a calm mind ✒️\n\nSave this verse and follow ${brandTag} for more.`,
+        `Simple words, deep meaning. Share this on your story if it brought you peace.`,
+        `${firstLine}…\n\nLeave a "🤍" if this brought calm to your day.`,
+      ],
+    };
+    const list = enVariants[category] || enVariants.zindagi;
+    return list[Math.abs(styleIdx) % list.length];
+  }
+
   const variants = {
     motivation: [
       `${firstLine}…\n\nज़्यादातर लोग हार इसलिए मान लेते हैं क्योंकि नतीजे तुरंत नहीं दिखते। बस आज का दिन पूरी ईमानदारी से गुज़ारिए — आपका कल बदल रहा है।\n\nक्या आप आज के लिए तैयार हैं? कमेंट में "YES" लिखें।`,
@@ -581,12 +628,107 @@ const EXTRA_GROWTH_TAGS = [
   '#feelingsquote',
 ];
 
-export function rotateHashtags(category = 'zindagi', handle = '@prernareels', seed = 0) {
-  const brandTag = `#${String(handle || 'prernareels').replace(/[^a-z0-9_]/gi, '').toLowerCase() || 'prernareels'}`;
+const EXTRA_ENGLISH_TAGS = [
+  '#dailyquotes',
+  '#mindset',
+  '#selfgrowth',
+  '#deepthoughts',
+  '#lifequotes',
+  '#quoteoftheday',
+  '#positivevibes',
+  '#wisdom',
+  '#selfrespect',
+  '#innerpeace',
+  '#motivationdaily',
+  '#poetrycommunity',
+];
+
+export const ENGLISH_QUOTES = [
+  {
+    id: 'en-mot-01',
+    category: 'motivation',
+    suggestedTemplate: 'moody_twilight',
+    text: 'Walking alone builds a different kind of strength;\nwhen nobody claps for you,\nyour own discipline becomes the engine.',
+    caption: 'Keep building in silence. Your future self is watching.',
+    hashtags: '#motivation #discipline #mindset #selfgrowth #dailyquotes',
+  },
+  {
+    id: 'en-mot-02',
+    category: 'motivation',
+    suggestedTemplate: 'minimal_ivory',
+    text: 'Time doesn’t change things on its own;\nquiet, consistent effort every single morning\nrewrites your entire story.',
+    caption: 'Small steps every day add up faster than you think.',
+    hashtags: '#consistency #morningmotivation #successmindset #dailyquotes',
+  },
+  {
+    id: 'en-dil-01',
+    category: 'dil',
+    suggestedTemplate: 'torn_blush',
+    text: 'Some conversations never happen out loud,\nyet they echo in the heart\nfor years.',
+    caption: 'Tag or share with someone who understands your silence.',
+    hashtags: '#feelings #heartfelt #deepquotes #poetry #emotions',
+  },
+  {
+    id: 'en-kha-01',
+    category: 'khamoshi',
+    suggestedTemplate: 'scrapbook_floral',
+    text: 'Peace begins the moment you stop\nexplaining your heart to people\nwho only listen to reply.',
+    caption: 'Protect your peace. Not everything deserves a reaction.',
+    hashtags: '#innerpeace #silence #calm #mindfulness #lifequotes',
+  },
+  {
+    id: 'en-zin-01',
+    category: 'zindagi',
+    suggestedTemplate: 'vintage_scroll',
+    text: 'Life rarely gives us what we plan;\nit gives us what we need\nto finally become who we are.',
+    caption: 'Trust the timing of your journey.',
+    hashtags: '#lifequotes #wisdom #journey #perspective #thoughts',
+  },
+  {
+    id: 'en-aat-01',
+    category: 'aatmasamman',
+    suggestedTemplate: 'minimal_ivory',
+    text: 'Never shrink your worth\nto fit inside spaces\nthat cannot hold your growth.',
+    caption: 'Self-respect always comes first.',
+    hashtags: '#selfrespect #selfworth #boundaries #growthmindset',
+  },
+  {
+    id: 'en-naz-01',
+    category: 'nazm',
+    suggestedTemplate: 'torn_blush',
+    text: 'Like rain on an old windowpane,\nsome memories arrive softly\nand stay until morning.',
+    caption: 'A quiet verse for your evening.',
+    hashtags: '#poetry #verse #eveningthoughts #writersofinstagram',
+  },
+  {
+    id: 'en-mot-03',
+    category: 'motivation',
+    suggestedTemplate: 'vintage_scroll',
+    text: 'What feels heavy today\nis quietly shaping the courage\nyou will need tomorrow.',
+    caption: 'Keep going — you are stronger than you know.',
+    hashtags: '#resilience #courage #motivation #keepgoing #dailyquotes',
+  },
+];
+
+export function rotateHashtags(category = 'zindagi', handle = '@mystudio', seed = 0, language = 'hi') {
+  const cleanHandle = String(handle || 'mystudio').replace(/[^a-z0-9_]/gi, '').toLowerCase() || 'mystudio';
+  const brandTag = `#${cleanHandle}`;
+  const isPrerna = cleanHandle === 'prernareels';
+
+  if (language === 'en') {
+    const merged = [brandTag, '#quotes', '#dailyinspiration'];
+    for (let i = 0; i < EXTRA_ENGLISH_TAGS.length; i++) {
+      const t = EXTRA_ENGLISH_TAGS[(i + seed * 2) % EXTRA_ENGLISH_TAGS.length];
+      if (!merged.includes(t)) merged.push(t);
+      if (merged.length >= 10) break;
+    }
+    return merged.join(' ');
+  }
+
   const catTags = (CATEGORY_HASHTAGS[category] || CATEGORY_HASHTAGS.zindagi)
     .split(/\s+/)
     .map((t) => t.trim().toLowerCase())
-    .filter((t) => t.startsWith('#') && t !== '#prernareels' && t !== brandTag);
+    .filter((t) => t.startsWith('#') && (isPrerna || t !== '#prernareels') && t !== brandTag);
 
   const rotatedExtra = [];
   for (let i = 0; i < EXTRA_GROWTH_TAGS.length; i++) {
