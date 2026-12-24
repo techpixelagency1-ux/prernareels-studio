@@ -1,7 +1,7 @@
-import registerHandler from './register.js';
-import messagesHandler from './messages.js';
-import adminDevicesHandler from './admin/devices.js';
-import adminVerifyHandler from './admin/verify.js';
+import registerHandler from './_handlers/register.js';
+import messagesHandler from './_handlers/messages.js';
+import adminDevicesHandler from './_handlers/admin/devices.js';
+import adminVerifyHandler from './_handlers/admin/verify.js';
 import { setCors } from './_store.js';
 
 export default async function handler(req, res) {
