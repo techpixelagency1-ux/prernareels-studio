@@ -16,7 +16,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.random.Random
 
-const val APP_VERSION = "6.0.0"
+const val APP_VERSION = "7.0.0"
 const val LIVE_BASE_URL = "https://prernareels-studio.vercel.app"
 const val GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com/techpixelagency1-ux/prernareels-studio/main/public"
 
@@ -435,28 +435,71 @@ class StudioRepository(private val ctx: Context) {
         out.absolutePath
     }.getOrNull()
 
-    fun loadAccounts(): List<IgAccount> {
+    fun getOrCreateDeviceId(): String {
+        val existing = prefs.getString("device_id_v1", null)
+        if (!existing.isNullOrBlank()) return existing
+        val generated = "and-${java.util.UUID.randomUUID()}"
+        prefs.edit().putString("device_id_v1", generated).apply()
+        return generated
+    }
+
+    fun loadAccounts(isAdminMode: Boolean = false): List<IgAccount> {
         val raw = prefs.getString("accounts", null)
-        if (!raw.isNullOrBlank()) {
+        val all = if (!raw.isNullOrBlank()) {
             runCatching {
                 val arr = JSONArray(raw)
-                val list = (0 until arr.length()).map { IgAccount.fromJson(arr.getJSONObject(it)) }
-                if (list.isNotEmpty()) return list
-            }
-        }
-        return listOf(
-            IgAccount(
+                (0 until arr.length()).map { IgAccount.fromJson(arr.getJSONObject(it)) }
+            }.getOrDefault(emptyList())
+        } else emptyList()
+
+        if (isAdminMode) {
+            val hasPrerna = all.any { it.isPrimaryPrerna || it.id == "prernareels-main" }
+            if (hasPrerna) return all
+            val prerna = IgAccount(
                 id = "prernareels-main",
                 displayName = "प्रेरणा रील्स",
                 handle = "@prernareels",
                 bio = "हर एहसास, हर सफ़र के लिए सच्चे हिंदी अल्फ़ाज़ ✍️\nदैनिक प्रेरणा • शायरी • जीवन की बातें",
+                pageUrl = "https://instagram.com/prernareels",
             )
+            val merged = listOf(prerna) + all
+            saveAccounts(merged, isAdminMode = true)
+            return merged
+        }
+
+        val customerOnly = all.filterNot { it.isPrimaryPrerna || it.id == "prernareels-main" }
+        if (customerOnly.isNotEmpty()) return customerOnly
+
+        val freshCustomer = IgAccount(
+            id = "customer-main",
+            displayName = "My Studio",
+            handle = "@mystudio",
+            bio = "Daily quotes, thoughts & stories ✨\nCreate • Save • Share",
+            followers = 0,
+            following = 0,
+            basePosts = 0,
+            language = "english",
         )
+        saveAccounts(listOf(freshCustomer), isAdminMode = false)
+        return listOf(freshCustomer)
     }
 
-    fun saveAccounts(list: List<IgAccount>) {
+    fun saveAccounts(list: List<IgAccount>, isAdminMode: Boolean = false) {
+        val finalList = if (isAdminMode) {
+            list
+        } else {
+            val raw = prefs.getString("accounts", null)
+            val existingAll = if (!raw.isNullOrBlank()) {
+                runCatching {
+                    val arr = JSONArray(raw)
+                    (0 until arr.length()).map { IgAccount.fromJson(arr.getJSONObject(it)) }
+                }.getOrDefault(emptyList())
+            } else emptyList()
+            val hiddenAdmin = existingAll.filter { it.isPrimaryPrerna || it.id == "prernareels-main" }
+            hiddenAdmin + list
+        }
         val arr = JSONArray()
-        list.forEach { arr.put(it.toJson()) }
+        finalList.forEach { arr.put(it.toJson()) }
         prefs.edit().putString("accounts", arr.toString()).apply()
     }
 

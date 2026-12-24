@@ -62,7 +62,9 @@ import com.prernareels.studio.notify.ReminderScheduler
 import com.prernareels.studio.render.CardRenderer
 import com.prernareels.studio.ui.*
 import com.prernareels.studio.update.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -185,9 +187,19 @@ private fun PrernaReelsNativeApp(
     var onboardingDone by remember { mutableStateOf(repo.isOnboardingDone()) }
     var showSetupWizard by remember { mutableStateOf(false) }
 
+    var isAdminMode by remember { mutableStateOf(false) }
+    var adminPassword by remember { mutableStateOf("") }
+    var showAdminGate by remember { mutableStateOf(false) }
+    var showAdminPanel by remember { mutableStateOf(false) }
+    var showInbox by remember { mutableStateOf(false) }
+    var unreadMessages by remember { mutableIntStateOf(0) }
+    var secretTapCount by remember { mutableIntStateOf(0) }
+    var secretTapLastMs by remember { mutableLongStateOf(0L) }
+    val deviceId = remember { repo.getOrCreateDeviceId() }
+
     var tab by remember { mutableIntStateOf(0) } // 0=Home, 1=Styles, 2=IG Grid, 3=Pages
     var accounts by remember {
-        val loaded = repo.loadAccounts()
+        val loaded = repo.loadAccounts(isAdminMode = false)
         // Auto-upgrade any previously added non-Prerna page stuck with hardcoded Hindi bio/niche
         var migrated = false
         val fixed = loaded.map { acc ->
@@ -233,10 +245,25 @@ private fun PrernaReelsNativeApp(
             repo.savePosts(activeId, "batch", fresh)
             val upd = active.copy(lastAutoDate = today)
             accounts = accounts.map { if (it.id == activeId) upd else it }
-            repo.saveAccounts(accounts)
+            repo.saveAccounts(accounts, isAdminMode)
             fresh
         }
         mutableStateOf(initial)
+    }
+
+    LaunchedEffect(active.displayName, active.handle, active.language, active.pageUrl, active.apiConnected, isAdminMode, onboardingDone) {
+        val unread = withContext(Dispatchers.IO) {
+            AdminMessagingService.registerDevice(
+                deviceId = deviceId,
+                displayName = active.displayName,
+                handle = active.handle,
+                pageUrl = active.pageUrl,
+                language = active.language,
+                isLoggedIn = active.apiConnected || onboardingDone,
+                isAdmin = isAdminMode,
+            )
+        }
+        unreadMessages = unread
     }
     var library by remember(activeId) { mutableStateOf(repo.loadPosts(activeId, "library")) }
     var streak by remember(activeId) { mutableIntStateOf(repo.loadStreak(activeId)) }
@@ -725,7 +752,21 @@ private fun PrernaReelsNativeApp(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable { tab = 3 }
+                                .clickable {
+                                    val now = System.currentTimeMillis()
+                                    if (now - secretTapLastMs < 2500L) {
+                                        secretTapCount += 1
+                                    } else {
+                                        secretTapCount = 1
+                                    }
+                                    secretTapLastMs = now
+                                    if (secretTapCount >= 5) {
+                                        secretTapCount = 0
+                                        if (isAdminMode) showAdminPanel = true else showAdminGate = true
+                                    } else {
+                                        tab = 3
+                                    }
+                                }
                                 .padding(horizontal = 4.dp, vertical = 2.dp),
                         ) {
                             GlassAvatar(active, size = 34.dp)
@@ -751,6 +792,40 @@ private fun PrernaReelsNativeApp(
                             }
                         }
 
+                        IconButton(
+                            onClick = { showInbox = true },
+                            modifier = Modifier.size(38.dp),
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (unreadMessages > 0) {
+                                        Badge(containerColor = Color(0xFFFF5252)) {
+                                            Text("$unreadMessages", color = Color.White, fontSize = 9.sp)
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Outlined.MailOutline,
+                                    "Inbox",
+                                    tint = Color(0xDDFFFFFF),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        if (isAdminMode) {
+                            IconButton(
+                                onClick = { showAdminPanel = true },
+                                modifier = Modifier.size(38.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.AdminPanelSettings,
+                                    "Admin Panel",
+                                    tint = GlassPalette.Gold,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = {
                                 if (lockConfig.enabled) onLockNow() else showLockDialog = true
@@ -1879,6 +1954,54 @@ private fun PrernaReelsNativeApp(
                 ) { Text("Save", fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { showLockDialog = false }) { Text("Cancel", color = GlassPalette.TextMuted) } }
+        )
+    }
+
+    if (showAdminGate) {
+        AdminPasswordDialog(
+            onDismiss = { showAdminGate = false },
+            onUnlocked = { pwd ->
+                isAdminMode = true
+                adminPassword = pwd
+                showAdminGate = false
+                val adminAccs = repo.loadAccounts(isAdminMode = true)
+                accounts = adminAccs
+                val prerna = adminAccs.firstOrNull { it.isPrimaryPrerna } ?: adminAccs.first()
+                activeId = prerna.id
+                repo.saveActiveAccountId(prerna.id)
+                batch = repo.loadPosts(prerna.id, "batch").ifEmpty { repo.buildDailyBatch(prerna, prerna.dailyCount) }
+                library = repo.loadPosts(prerna.id, "library")
+                showAdminPanel = true
+                Toast.makeText(ctx, "Admin unlocked · PrernaReels active", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    if (showAdminPanel && isAdminMode) {
+        AdminPanelDialog(
+            adminPassword = adminPassword,
+            onPasswordUpdated = { adminPassword = it },
+            onLockAdmin = {
+                isAdminMode = false
+                adminPassword = ""
+                val custAccs = repo.loadAccounts(isAdminMode = false)
+                accounts = custAccs
+                activeId = custAccs.first().id
+                repo.saveActiveAccountId(activeId)
+                batch = repo.loadPosts(activeId, "batch").ifEmpty { repo.buildDailyBatch(custAccs.first(), custAccs.first().dailyCount) }
+                library = repo.loadPosts(activeId, "library")
+                Toast.makeText(ctx, "Admin locked", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showAdminPanel = false },
+        )
+    }
+
+    if (showInbox) {
+        UserInboxDialog(
+            deviceId = deviceId,
+            language = active.language,
+            onDismiss = { showInbox = false },
+            onReadAll = { unreadMessages = 0 },
         )
     }
 
