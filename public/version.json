@@ -1,8 +1,8 @@
 {
-  "version": "7.0.1",
-  "minApkVersion": "6.0.0",
-  "apkVersion": "7.0.1",
-  "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v7.0-AndroidStudio.apk",
+  "version": "1.0.1",
+  "minApkVersion": "1.0.0",
+  "apkVersion": "1.0.1",
+  "apkUrl": "https://prernareels-studio.vercel.app/QuoteCraft-Studio-v1.0.1.apk",
   "updatedAt": "2026-12-24",
-  "notes": "v7.0: Hidden Owner Admin Gate & Admin Panel, Customer Setup Wizard, IP/Device Per-User Messaging Inbox, and English + Hindi Support!"
+  "notes": "QuoteCraft Studio v1.0.1: Custom Page Setup, Cursive Pen Signature, Bilingual English & Hindi Quotes, and Private Messenger Support!"
 }
