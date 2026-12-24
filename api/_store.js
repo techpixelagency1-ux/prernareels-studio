@@ -160,3 +160,35 @@ export async function setAdminPassword(newPassword) {
   }
   await storeSetJson('config:admin_password', newPassword.trim());
 }
+
+export async function clearAllStoreData() {
+  if (getKvConfig()) {
+    const ids = await storeSetMembers('devices:index');
+    for (const id of ids) {
+      const info = await storeGetJson(`device:${id}`, null);
+      if (info?.ip) {
+        await kvCommand(['DEL', `ip:${info.ip}`]);
+      }
+      await kvCommand(['DEL', `device:${id}`]);
+      await kvCommand(['DEL', `messages:${id}`]);
+    }
+    await kvCommand(['DEL', 'devices:index']);
+    return { clearedDevices: ids.length, mode: 'kv' };
+  }
+
+  const mem = getMemStore();
+  let count = 0;
+  for (const key of Array.from(mem.kv.keys())) {
+    if (key.startsWith('device:') || key.startsWith('messages:')) {
+      if (key.startsWith('device:')) count += 1;
+      mem.kv.delete(key);
+    }
+  }
+  for (const key of Array.from(mem.sets.keys())) {
+    if (key === 'devices:index' || key.startsWith('ip:')) {
+      mem.sets.delete(key);
+    }
+  }
+  flushMemStore();
+  return { clearedDevices: count, mode: 'memory' };
+}

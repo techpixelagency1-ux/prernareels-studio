@@ -6,10 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -26,6 +29,7 @@ import com.prernareels.studio.data.AdminMessagingService
 import com.prernareels.studio.data.DirectMessage
 import com.prernareels.studio.data.TrackedDevice
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -116,93 +120,176 @@ fun UserInboxDialog(
     onReadAll: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     var messages by remember { mutableStateOf<List<DirectMessage>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var input by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     val isHi = language.lowercase().startsWith("hi")
 
-    fun load() {
-        loading = true
-        scope.launch {
-            val list = withContext(Dispatchers.IO) {
-                AdminMessagingService.fetchMessages(deviceId, markRead = "user")
-            }
-            messages = list
-            loading = false
-            onReadAll()
+    suspend fun fetchLatest(silent: Boolean) {
+        if (!silent) loading = true
+        val list = withContext(Dispatchers.IO) {
+            AdminMessagingService.fetchMessages(deviceId, markRead = "user")
+        }
+        messages = list
+        if (!silent) loading = false
+        onReadAll()
+    }
+
+    LaunchedEffect(deviceId) {
+        fetchLatest(silent = false)
+        while (true) {
+            delay(5000L)
+            fetchLatest(silent = true)
         }
     }
 
-    LaunchedEffect(deviceId) { load() }
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size - 1)
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF140B24),
+        containerColor = Color(0xFF110A1E),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    if (isHi) "आपका इनबॉक्स" else "Your Inbox",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { load() }, modifier = Modifier.size(32.dp)) {
+                Box(modifier = Modifier.size(38.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(GlassPalette.Gold),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("S", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(11.dp)
+                            .align(Alignment.BottomEnd)
+                            .clip(CircleShape)
+                            .background(Color(0xFF2ECC71))
+                            .border(1.5.dp, Color(0xFF110A1E), CircleShape),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (isHi) "स्टूडियो सहायता" else "Studio Support",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                    )
+                    Text(
+                        if (isHi) "ऑनलाइन • लाइव चैट" else "Active now • Private chat",
+                        color = Color(0xFF2ECC71),
+                        fontSize = 11.sp,
+                    )
+                }
+                IconButton(onClick = { scope.launch { fetchLatest(silent = false) } }, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Default.Refresh, "Refresh", tint = GlassPalette.Gold)
                 }
             }
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth().height(320.dp)) {
-                if (loading) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = GlassPalette.Gold, modifier = Modifier.size(28.dp))
-                    }
-                } else if (messages.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text(
-                            if (isHi) "अभी कोई संदेश नहीं है।" else "No messages yet. Any message sent to your device appears here.",
-                            color = GlassPalette.TextMuted,
-                            fontSize = 12.5.sp,
+            Column(modifier = Modifier.fillMaxWidth().height(340.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF0A0612))
+                        .padding(10.dp),
+                ) {
+                    if (loading) {
+                        CircularProgressIndicator(
+                            color = GlassPalette.Gold,
+                            modifier = Modifier.size(28.dp).align(Alignment.Center),
                         )
-                    }
-                } else {
-                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(messages) { msg ->
-                            val isMe = msg.sender == "user"
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = if (isMe) Alignment.CenterEnd else Alignment.CenterStart,
-                            ) {
+                    } else if (messages.isEmpty()) {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text("💬", fontSize = 28.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                if (isHi) "नमस्ते! संदेश भेजें" else "Say hello!",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.5.sp,
+                            )
+                            Text(
+                                if (isHi) "यहाँ चैट केवल आपके डिवाइस पर सुरक्षित है।" else "Private chat directly with support.",
+                                color = GlassPalette.TextMuted,
+                                fontSize = 11.5.sp,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(messages) { msg ->
+                                val isMe = msg.sender == "user"
+                                val bubbleShape = if (isMe) {
+                                    RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
+                                } else {
+                                    RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
+                                }
                                 Column(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isMe) GlassPalette.Gold else Color(0x28FFFFFF))
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                                        .widthIn(max = 220.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = if (isMe) Alignment.End else Alignment.Start,
                                 ) {
-                                    Text(
-                                        msg.text,
-                                        color = if (isMe) Color.Black else Color.White,
-                                        fontSize = 13.sp,
-                                    )
-                                    Text(
-                                        if (isMe) (if (isHi) "आप" else "You") else (if (isHi) "एडमिन" else "Admin"),
-                                        color = if (isMe) Color(0x99000000) else GlassPalette.TextMuted,
-                                        fontSize = 10.sp,
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(bubbleShape)
+                                            .background(if (isMe) GlassPalette.Gold else Color(0xFF231838))
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                            .widthIn(max = 225.dp),
+                                    ) {
+                                        Text(
+                                            msg.text,
+                                            color = if (isMe) Color.Black else Color.White,
+                                            fontSize = 13.sp,
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
+                                    ) {
+                                        Text(
+                                            if (isMe) (if (isHi) "आप" else "You") else (if (isHi) "एडमिन" else "Support"),
+                                            color = GlassPalette.TextMuted,
+                                            fontSize = 9.5.sp,
+                                        )
+                                        if (isMe) {
+                                            Spacer(Modifier.width(3.dp))
+                                            Icon(
+                                                Icons.Default.DoneAll,
+                                                null,
+                                                tint = Color(0xFF2ECC71),
+                                                modifier = Modifier.size(11.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = input,
                         onValueChange = { input = it },
-                        placeholder = { Text(if (isHi) "संदेश लिखें..." else "Write a message...") },
+                        placeholder = { Text(if (isHi) "संदेश लिखें..." else "Type a message...") },
                         singleLine = true,
+                        shape = RoundedCornerShape(99.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White,
@@ -211,25 +298,34 @@ fun UserInboxDialog(
                         ),
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(6.dp))
-                    IconButton(
-                        enabled = !sending && input.isNotBlank(),
-                        onClick = {
-                            val txt = input.trim()
-                            sending = true
-                            scope.launch {
-                                val next = withContext(Dispatchers.IO) {
-                                    AdminMessagingService.sendMessage("user", deviceId, deviceId, txt)
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(if (input.isNotBlank() && !sending) GlassPalette.Gold else Color(0x33FFFFFF))
+                            .clickable(enabled = !sending && input.isNotBlank()) {
+                                val txt = input.trim()
+                                sending = true
+                                scope.launch {
+                                    val next = withContext(Dispatchers.IO) {
+                                        AdminMessagingService.sendMessage("user", deviceId, deviceId, txt)
+                                    }
+                                    sending = false
+                                    if (next != null) {
+                                        input = ""
+                                        messages = next
+                                    }
                                 }
-                                sending = false
-                                if (next != null) {
-                                    input = ""
-                                    messages = next
-                                }
-                            }
-                        },
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = GlassPalette.Gold)
+                        Icon(
+                            Icons.AutoMirrored.Filled.Send,
+                            "Send",
+                            tint = if (input.isNotBlank() && !sending) Color.Black else GlassPalette.TextMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
@@ -250,6 +346,7 @@ fun AdminPanelDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     var devices by remember { mutableStateOf<List<TrackedDevice>>(emptyList()) }
     var loadingDevices by remember { mutableStateOf(true) }
     var selectedDevice by remember { mutableStateOf<TrackedDevice?>(null) }
@@ -271,6 +368,22 @@ fun AdminPanelDialog(
 
     LaunchedEffect(adminPassword) { loadDevices() }
 
+    LaunchedEffect(selectedDevice?.deviceId) {
+        val dev = selectedDevice ?: return@LaunchedEffect
+        while (true) {
+            delay(5000L)
+            thread = withContext(Dispatchers.IO) {
+                AdminMessagingService.fetchMessages(dev.deviceId, "admin", adminPassword)
+            }
+        }
+    }
+
+    LaunchedEffect(thread.size) {
+        if (thread.isNotEmpty()) {
+            listState.animateScrollToItem(thread.size - 1)
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF140B24),
@@ -278,7 +391,7 @@ fun AdminPanelDialog(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.AdminPanelSettings, null, tint = GlassPalette.Gold)
                 Spacer(Modifier.width(8.dp))
-                Text("Admin Panel", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Admin Messenger", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { onLockAdmin(); onDismiss() }) {
                     Icon(Icons.Default.Lock, null, tint = GlassPalette.Rose, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -292,7 +405,7 @@ fun AdminPanelDialog(
                     FilterChip(
                         selected = !showPwdTab,
                         onClick = { showPwdTab = false },
-                        label = { Text("Devices (${devices.size})") },
+                        label = { Text("Chats (${devices.size})") },
                     )
                     FilterChip(
                         selected = showPwdTab,
@@ -348,7 +461,7 @@ fun AdminPanelDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Tap a device/IP to message:", color = GlassPalette.TextMuted, fontSize = 12.sp)
+                        Text("Tap a user to chat:", color = GlassPalette.TextMuted, fontSize = 12.sp)
                         IconButton(onClick = { loadDevices() }, modifier = Modifier.size(28.dp)) {
                             Icon(Icons.Default.Refresh, "Refresh", tint = GlassPalette.Gold)
                         }
@@ -359,17 +472,19 @@ fun AdminPanelDialog(
                         }
                     } else if (devices.isEmpty()) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text("No devices tracked yet.", color = GlassPalette.TextMuted, fontSize = 12.5.sp)
+                            Text("No users tracked yet.", color = GlassPalette.TextMuted, fontSize = 12.5.sp)
                         }
                     } else {
                         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(devices) { dev ->
-                                Column(
+                                val initial = dev.displayName.ifBlank { "U" }.take(1).uppercase()
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(Color(0x1EFFFFFF))
-                                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
+                                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp))
                                         .clickable {
                                             selectedDevice = dev
                                             scope.launch {
@@ -380,17 +495,34 @@ fun AdminPanelDialog(
                                         }
                                         .padding(10.dp),
                                 ) {
-                                    Text(
-                                        "${dev.displayName.ifBlank { "User" }} ${if (dev.handle.isNotBlank()) "(${dev.handle})" else ""}",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                    )
-                                    Text(
-                                        "IP: ${dev.ip} · ${dev.platform} · ${if (dev.isLoggedIn) "Logged in" else "Guest"}",
-                                        color = GlassPalette.TextMuted,
-                                        fontSize = 11.sp,
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(GlassPalette.Gold),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(initial, color = Color.Black, fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            "${dev.displayName.ifBlank { "User" }} ${if (dev.handle.isNotBlank()) "(${dev.handle})" else ""}",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                        )
+                                        Text(
+                                            "IP: ${dev.ip} · ${dev.platform}",
+                                            color = GlassPalette.TextMuted,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                    if (dev.unreadFromUser > 0) {
+                                        Badge(containerColor = Color(0xFFFF5252)) {
+                                            Text("${dev.unreadFromUser}", color = Color.White, fontSize = 10.sp)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -408,31 +540,46 @@ fun AdminPanelDialog(
                             fontSize = 12.5.sp,
                         )
                     }
-                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF0A0612))
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         items(thread) { m ->
                             val isAdmin = m.sender == "admin"
+                            val bubbleShape = if (isAdmin) {
+                                RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
+                            } else {
+                                RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
+                            }
                             Box(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = if (isAdmin) Alignment.CenterEnd else Alignment.CenterStart,
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isAdmin) GlassPalette.Gold else Color(0x28FFFFFF))
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        .clip(bubbleShape)
+                                        .background(if (isAdmin) GlassPalette.Gold else Color(0xFF231838))
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
                                 ) {
                                     Text(m.text, color = if (isAdmin) Color.Black else Color.White, fontSize = 12.5.sp)
                                 }
                             }
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = replyText,
                             onValueChange = { replyText = it },
                             placeholder = { Text("Message this user...") },
                             singleLine = true,
+                            shape = RoundedCornerShape(99.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White,
@@ -441,24 +588,34 @@ fun AdminPanelDialog(
                             ),
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(
-                            enabled = !sending && replyText.isNotBlank(),
-                            onClick = {
-                                val txt = replyText.trim()
-                                sending = true
-                                scope.launch {
-                                    val next = withContext(Dispatchers.IO) {
-                                        AdminMessagingService.sendMessage("admin", dev.deviceId, dev.deviceId, txt, adminPassword)
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(if (replyText.isNotBlank() && !sending) GlassPalette.Gold else Color(0x33FFFFFF))
+                                .clickable(enabled = !sending && replyText.isNotBlank()) {
+                                    val txt = replyText.trim()
+                                    sending = true
+                                    scope.launch {
+                                        val next = withContext(Dispatchers.IO) {
+                                            AdminMessagingService.sendMessage("admin", dev.deviceId, dev.deviceId, txt, adminPassword)
+                                        }
+                                        sending = false
+                                        if (next != null) {
+                                            replyText = ""
+                                            thread = next
+                                        }
                                     }
-                                    sending = false
-                                    if (next != null) {
-                                        replyText = ""
-                                        thread = next
-                                    }
-                                }
-                            },
+                                },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = GlassPalette.Gold)
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                "Send",
+                                tint = if (replyText.isNotBlank() && !sending) Color.Black else GlassPalette.TextMuted,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
