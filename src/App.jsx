@@ -437,9 +437,19 @@ export default function App() {
 
   const handleAddAccount = (overrides) => {
     const today = getTodayIST();
-    const newAcc = createDefaultAccount({ dailyCount: 4, lastAutoBatchDate: today, ...overrides });
+    const newAcc = createDefaultAccount({
+      dailyCount: 4,
+      lastAutoBatchDate: today,
+      onboardingDone: true,
+      ...overrides,
+    });
     const { posts, nextUsed } = buildInitialBatchForAccount(newAcc, []);
-    setAccounts((prev) => [...prev, newAcc]);
+    setAccounts((prev) => {
+      const nonPlaceholder = prev.filter(
+        (a) => !(a.id === 'customer-main' && a.handle === '@mystudio')
+      );
+      return [...nonPlaceholder, newAcc];
+    });
     setActiveAccountId(newAcc.id);
     setBatch(posts);
     setLibrary([]);

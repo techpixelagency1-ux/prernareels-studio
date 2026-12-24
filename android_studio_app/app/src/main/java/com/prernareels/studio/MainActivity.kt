@@ -1659,7 +1659,16 @@ private fun PrernaReelsNativeApp(
         AlertDialog(
             onDismissRequest = { if (!fetching) showAddPageDialog = false },
             containerColor = Color(0xF7110A1E),
-            title = { Text("Add Instagram Page", fontWeight = FontWeight.ExtraBold, color = Color.White) },
+            title = {
+                Column {
+                    Text("Connect Instagram Page", fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 18.sp)
+                    Text(
+                        "Paste your link or @handle — we'll set up your studio automatically.",
+                        color = GlassPalette.TextMuted,
+                        fontSize = 11.5.sp,
+                    )
+                }
+            },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1783,8 +1792,11 @@ private fun PrernaReelsNativeApp(
                             repo.savePosts(acc.id, "batch", freshBatch)
                             (ctx as? FragmentActivity)?.runOnUiThread {
                                 fetching = false
-                                accounts = accounts + acc
-                                repo.saveAccounts(accounts)
+                                val nonPlaceholder = accounts.filterNot {
+                                    it.id == "customer-main" || it.handle.equals("@mystudio", ignoreCase = true)
+                                }
+                                accounts = nonPlaceholder + acc
+                                repo.saveAccounts(accounts, isAdminMode)
                                 activeId = acc.id
                                 repo.saveActiveAccountId(acc.id)
                                 batch = freshBatch
