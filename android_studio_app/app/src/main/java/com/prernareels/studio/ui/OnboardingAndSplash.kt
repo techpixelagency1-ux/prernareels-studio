@@ -227,7 +227,7 @@ fun OnboardingSetupScreen(
         val finalHandle = handle.ifBlank { "@mystudio" }
         val finalName = if (skipDemo) "My Studio" else name.ifBlank { NicheEngine.prettifyHandle(finalHandle) }
         val isPrerna = false
-        val finalNiche = spec
+        val finalNiche = if (skipDemo) NicheEngine.nicheById("motivation") else spec
         val newAcc = IgAccount(
             id = existingAccount?.takeIf { it.handle.equals(finalHandle, ignoreCase = true) }?.id
                 ?: if (isPrerna) "prernareels-main" else "acc-${System.currentTimeMillis()}",

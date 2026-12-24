@@ -426,15 +426,19 @@ private fun PrernaReelsNativeApp(
             onCancel = { showSetupWizard = false },
             onExternalPickerOpen = onExternalAction,
             onComplete = { setupAcc ->
-                val exists = accounts.any { it.id == setupAcc.id }
                 val today = StudioRepository.todayIST()
                 val readyAcc = setupAcc.copy(lastAutoDate = today)
-                accounts = if (exists) {
-                    accounts.map { if (it.id == readyAcc.id) readyAcc else it }
-                } else {
-                    accounts + readyAcc
+                val isFirstOnboarding = !onboardingDone
+                val exists = accounts.any { it.id == readyAcc.id }
+                accounts = when {
+                    isFirstOnboarding -> {
+                        val nonPlaceholder = accounts.filterNot { it.id == "customer-main" || it.id == readyAcc.id }
+                        listOf(readyAcc) + nonPlaceholder
+                    }
+                    exists -> accounts.map { if (it.id == readyAcc.id) readyAcc else it }
+                    else -> accounts + readyAcc
                 }
-                repo.saveAccounts(accounts)
+                repo.saveAccounts(accounts, isAdminMode)
                 activeId = readyAcc.id
                 repo.saveActiveAccountId(readyAcc.id)
                 val freshBatch = repo.buildDailyBatch(readyAcc, readyAcc.dailyCount)
