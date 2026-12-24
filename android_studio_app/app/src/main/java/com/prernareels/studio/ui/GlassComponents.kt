@@ -272,6 +272,8 @@ fun GlassDrawerContent(
     onOpenBackup: () -> Unit,
     onOpenTrust: () -> Unit,
     onLockNow: () -> Unit,
+    unreadMessages: Int = 0,
+    onOpenInbox: () -> Unit = {},
 ) {
     ModalDrawerSheet(
         drawerContainerColor = Color(0xF50B0714),
@@ -355,6 +357,13 @@ fun GlassDrawerContent(
             DrawerRow(Icons.Outlined.Upload, "Upload Custom Logo", null, false) { onUploadLogo() }
             DrawerRow(Icons.Outlined.PersonAdd, "Add Instagram Page", null, false) { onAddPage() }
             DrawerRow(Icons.Outlined.Tune, "Page Setup Wizard", null, false) { onOpenSetup() }
+            DrawerRow(
+                Icons.Outlined.MailOutline,
+                "Messages / Inbox",
+                if (unreadMessages > 0) "$unreadMessages new" else null,
+                false,
+                tint = if (unreadMessages > 0) GlassPalette.Gold else GlassPalette.TextPrimary,
+            ) { onOpenInbox() }
 
             Spacer(Modifier.height(14.dp))
             HorizontalDivider(color = Color(0x1EFFFFFF))
@@ -392,7 +401,7 @@ fun GlassDrawerContent(
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.height(18.dp))
             Text(
-                "Creator Studio · Native Android v$APP_VERSION",
+                "QuoteCraft Studio · Native Android v$APP_VERSION",
                 color = Color(0x70FFFFFF),
                 fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),

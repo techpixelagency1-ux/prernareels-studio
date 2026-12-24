@@ -718,6 +718,11 @@ private fun PrernaReelsNativeApp(
                     scope.launch { drawerState.close() }
                     onLockNow()
                 },
+                unreadMessages = unreadMessages,
+                onOpenInbox = {
+                    scope.launch { drawerState.close() }
+                    showInbox = true
+                },
             )
         },
     ) {

@@ -116,7 +116,7 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
                     }
                     Spacer(Modifier.height(26.dp))
                     Text(
-                        "Creator Studio",
+                        "QuoteCraft Studio",
                         color = NeoColors.TextPrimary,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.ExtraBold,

@@ -286,7 +286,7 @@ export default function App() {
   useEffect(() => {
     document.title = isAdminMode
       ? 'PrernaReels Studio — प्रेरणा रील्स'
-      : 'Creator Studio — Daily Quote Cards';
+      : 'QuoteCraft Studio — Daily Quote Cards';
   }, [isAdminMode]);
 
   // Secret keyboard shortcut Ctrl+Shift+A or #admin URL hash to open Admin gate
