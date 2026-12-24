@@ -1,4 +1,4 @@
-export const APP_VERSION = '7.0.0';
+export const APP_VERSION = '7.0.1';
 export const APP_BUILD_DATE = '2026-12-24';
 export const LIVE_APP_URL = 'https://prernareels-studio.vercel.app';
 export const APK_DOWNLOAD_URL = `${LIVE_APP_URL}/PrernaReels-Studio-v7.0-AndroidStudio.apk`;

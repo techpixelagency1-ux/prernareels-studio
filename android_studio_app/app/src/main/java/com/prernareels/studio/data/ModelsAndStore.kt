@@ -16,7 +16,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.random.Random
 
-const val APP_VERSION = "7.0.0"
+const val APP_VERSION = "7.0.1"
 const val LIVE_BASE_URL = "https://prernareels-studio.vercel.app"
 const val GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com/techpixelagency1-ux/prernareels-studio/main/public"
 
