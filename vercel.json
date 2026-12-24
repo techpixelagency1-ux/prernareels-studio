@@ -3,6 +3,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/studio" },
     { "source": "/((?!api/|templates/|assets/|favicon\\.(?:svg|png)|prernareels-logo\\.png|logo\\.jpg|version\\.json|quotes\\.json|.*\\.apk$).*)", "destination": "/index.html" }
   ],
   "headers": [

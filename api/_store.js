@@ -1,7 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 // Shared storage & auth helpers for Vercel Serverless Functions
-// Uses Upstash Redis / Vercel KV REST API when configured, with in-memory fallback.
+// Uses Upstash Redis / Vercel KV REST API when configured, with /tmp + in-memory fallback.
 
 const DEFAULT_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'prerna@admin2026';
+const TMP_STORE_PATH = path.join('/tmp', 'creator_studio_store.json');
 
 function getKvConfig() {
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
@@ -11,13 +15,40 @@ function getKvConfig() {
 
 function getMemStore() {
   if (!globalThis.__creatorStudioStore) {
-    globalThis.__creatorStudioStore = {
-      kv: new Map(),
-      sets: new Map(),
-      lists: new Map(),
-    };
+    let initialKv = {};
+    let initialSets = {};
+    try {
+      if (fs.existsSync(TMP_STORE_PATH)) {
+        const parsed = JSON.parse(fs.readFileSync(TMP_STORE_PATH, 'utf8'));
+        if (parsed && typeof parsed === 'object') {
+          initialKv = parsed.kv || {};
+          initialSets = parsed.sets || {};
+        }
+      }
+    } catch {
+      // ignore tmp read errors
+    }
+    const kv = new Map(Object.entries(initialKv));
+    const sets = new Map(
+      Object.entries(initialSets).map(([k, arr]) => [k, new Set(Array.isArray(arr) ? arr : [])])
+    );
+    globalThis.__creatorStudioStore = { kv, sets };
   }
   return globalThis.__creatorStudioStore;
+}
+
+function flushMemStore() {
+  try {
+    const mem = globalThis.__creatorStudioStore;
+    if (!mem) return;
+    const payload = {
+      kv: Object.fromEntries(mem.kv.entries()),
+      sets: Object.fromEntries(Array.from(mem.sets.entries()).map(([k, s]) => [k, Array.from(s)])),
+    };
+    fs.writeFileSync(TMP_STORE_PATH, JSON.stringify(payload));
+  } catch {
+    // ignore tmp write errors
+  }
 }
 
 async function kvCommand(args) {
@@ -62,6 +93,7 @@ export async function storeSetJson(key, value) {
     return;
   }
   getMemStore().kv.set(key, value);
+  flushMemStore();
 }
 
 export async function storeSetAdd(key, member) {
@@ -72,6 +104,7 @@ export async function storeSetAdd(key, member) {
   const mem = getMemStore();
   if (!mem.sets.has(key)) mem.sets.set(key, new Set());
   mem.sets.get(key).add(String(member));
+  flushMemStore();
 }
 
 export async function storeSetMembers(key) {
