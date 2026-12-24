@@ -56,32 +56,18 @@ const PILLARS = [
 ];
 
 export default function LandingView({ brandSettings, isAdminMode = false, onSecretLogoTap, onOpenStudio, onSelectTemplate }) {
-  const brandTitle = isAdminMode ? 'PrernaReels' : brandSettings?.displayName || 'Creator Studio';
+  const isDefaultCustomer = !brandSettings?.displayName || brandSettings.displayName === 'My Studio';
+  const brandTitle = isAdminMode ? 'PrernaReels' : isDefaultCustomer ? 'QuoteCraft Studio' : brandSettings.displayName;
   const brandTag = isAdminMode ? 'Creator Studio · प्रेरणा रील्स' : 'Daily Quote & Reel Studio';
   const handleLabel = isAdminMode ? '@prernareels' : brandSettings?.handle || '@mystudio';
+  const logoSrc = isAdminMode ? BRAND_LOGO_URL : '/favicon.png';
 
   return (
     <div className="v3-landing">
       <header className="v3-nav">
         <div className="v3-container v3-nav-inner">
           <div className="v3-brand" onClick={onSecretLogoTap} style={{ cursor: 'pointer' }}>
-            {isAdminMode ? (
-              <img src={BRAND_LOGO_URL} alt="PrernaReels Logo" className="v3-brand-logo" />
-            ) : (
-              <div
-                className="v3-brand-logo"
-                style={{
-                  display: 'grid',
-                  placeItems: 'center',
-                  background: 'linear-gradient(135deg, #f3d26c, #dca236)',
-                  color: '#1e1a17',
-                  fontWeight: 800,
-                  borderRadius: 12,
-                }}
-              >
-                {(brandTitle || 'C').charAt(0).toUpperCase()}
-              </div>
-            )}
+            <img src={logoSrc} alt={brandTitle} className="v3-brand-logo" style={{ borderRadius: 12 }} />
             <div>
               <span className="v3-brand-name">{brandTitle}</span>
               <span className="v3-brand-tag">{brandTag}</span>
@@ -107,23 +93,23 @@ export default function LandingView({ brandSettings, isAdminMode = false, onSecr
           <div className="v3-container v3-hero-grid">
             <div className="v3-hero-copy">
               <div className="v3-hero-brand-pill">
-                <img src={BRAND_LOGO_URL} alt="" className="v3-pill-logo" />
-                <span>Official Studio for {brandSettings.handle}</span>
+                <img src={logoSrc} alt="" className="v3-pill-logo" style={{ borderRadius: 6 }} />
+                <span>{isAdminMode ? `Official Studio for ${handleLabel}` : 'English & Hindi · Quotes & Reels'}</span>
               </div>
 
               <h1 className="v3-hero-title">
-                Signature Hindi posts.
+                Signature quote posts.
                 <br />
                 <em>Built to grow daily.</em>
               </h1>
 
               <p className="v3-hero-desc">
-                Auto-create <strong>4 cohesive Hindi posts every day</strong> timed for India peak reach — with editable captions, smart regeneration, multi-page Instagram switching, and native <strong>Biometric App Lock</strong>.
+                Auto-create <strong>cohesive English &amp; Hindi quote cards every day</strong> — with 5 luxury paper aesthetics, editable captions, multi-page Instagram switching, and native <strong>Biometric App Lock</strong>.
               </p>
 
               <div className="v3-hero-actions">
                 <button type="button" className="v3-btn v3-btn-gold v3-btn-lg" onClick={onOpenStudio}>
-                  Launch Creator Studio <ArrowRight size={17} />
+                  Launch {isAdminMode ? 'PrernaReels' : 'QuoteCraft'} Studio <ArrowRight size={17} />
                 </button>
                 <a href={APK_DOWNLOAD_URL} className="v3-btn v3-btn-outline-light v3-btn-lg">
                   <Smartphone size={17} /> Get Native APK v7.0

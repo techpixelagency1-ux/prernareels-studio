@@ -844,7 +844,7 @@ export default function App() {
       )}
 
       <CustomerSetupModal
-        isOpen={!isAdminMode && !activeAccount.onboardingDone}
+        isOpen={view === 'studio' && !isAdminMode && !activeAccount.onboardingDone}
         account={activeAccount}
         onComplete={(setupData) => {
           updateActiveAccount(setupData);

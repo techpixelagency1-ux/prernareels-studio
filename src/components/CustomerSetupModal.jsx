@@ -103,8 +103,25 @@ export default function CustomerSetupModal({ isOpen, account, onComplete }) {
             />
           </label>
 
-          <div className="modal-footer" style={{ marginTop: 14 }}>
-            <button type="submit" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
+          <div className="modal-footer" style={{ marginTop: 14, display: 'flex', gap: 10 }}>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() =>
+                onComplete({
+                  displayName: account?.displayName || 'My Studio',
+                  handle: account?.handle || '@mystudio',
+                  language: language || 'en',
+                  instagramLink: '',
+                  websiteLink: '',
+                  bio: account?.bio || 'Daily quotes, thoughts & stories ✨',
+                  onboardingDone: true,
+                })
+              }
+            >
+              Skip for now
+            </button>
+            <button type="submit" className="btn-primary" style={{ flex: 1, justifyContent: 'center' }}>
               Start Creating <ArrowRight size={15} />
             </button>
           </div>
