@@ -392,7 +392,7 @@ fun GlassDrawerContent(
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.height(18.dp))
             Text(
-                "PrernaReels Studio · Native Android v$APP_VERSION",
+                "Creator Studio · Native Android v$APP_VERSION",
                 color = Color(0x70FFFFFF),
                 fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),

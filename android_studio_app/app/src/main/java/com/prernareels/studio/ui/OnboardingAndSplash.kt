@@ -107,19 +107,16 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     NeoOrbMedallion(progressSweep = arc, size = 156.dp) {
-                        Image(
-                            painter = painterResource(R.drawable.brand_logo),
-                            contentDescription = "PrernaReels Logo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(4.dp)
-                                .clip(CircleShape)
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = "Creator Studio Logo",
+                            tint = NeoColors.Yellow,
+                            modifier = Modifier.size(64.dp),
                         )
                     }
                     Spacer(Modifier.height(26.dp))
                     Text(
-                        "PrernaReels",
+                        "Creator Studio",
                         color = NeoColors.TextPrimary,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -227,10 +224,10 @@ fun OnboardingSetupScreen(
 
     fun finishWithAccount(handle: String, name: String, skipDemo: Boolean = false) {
         val spec = activeNiche
-        val finalHandle = handle.ifBlank { "@prernareels" }
-        val finalName = if (skipDemo) "प्रेरणा रील्स" else name.ifBlank { NicheEngine.prettifyHandle(finalHandle) }
-        val isPrerna = finalHandle.equals("@prernareels", ignoreCase = true)
-        val finalNiche = if (isPrerna) NicheEngine.nicheById("shayari") else spec
+        val finalHandle = handle.ifBlank { "@mystudio" }
+        val finalName = if (skipDemo) "My Studio" else name.ifBlank { NicheEngine.prettifyHandle(finalHandle) }
+        val isPrerna = false
+        val finalNiche = spec
         val newAcc = IgAccount(
             id = existingAccount?.takeIf { it.handle.equals(finalHandle, ignoreCase = true) }?.id
                 ?: if (isPrerna) "prernareels-main" else "acc-${System.currentTimeMillis()}",
@@ -297,7 +294,7 @@ fun OnboardingSetupScreen(
                     }
                     TextButton(onClick = {
                         if (canCancel) onCancel()
-                        else finishWithAccount("@prernareels", "प्रेरणा रील्स", skipDemo = true)
+                        else finishWithAccount("@mystudio", "My Studio", skipDemo = true)
                     }) {
                         Text(if (canCancel) "Close" else "Skip", color = NeoColors.TextMuted, fontWeight = FontWeight.SemiBold)
                     }
@@ -326,9 +323,9 @@ fun OnboardingSetupScreen(
                             onSelect = { idx ->
                                 topMode = idx
                                 if (idx == 1) {
-                                    rawLink = "https://www.instagram.com/prernareels"
-                                    displayName = "प्रेरणा रील्स"
-                                    nicheId = "shayari"
+                                    rawLink = "https://www.instagram.com/mystudio"
+                                    displayName = "My Studio"
+                                    nicheId = "motivation"
                                     step = 0
                                 }
                             },
@@ -354,11 +351,11 @@ fun OnboardingSetupScreen(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize().padding(4.dp).clip(CircleShape),
                                 )
-                                step == 1 -> Image(
-                                    painterResource(R.drawable.brand_logo),
+                                step == 1 -> Icon(
+                                    Icons.Default.AddAPhoto,
                                     "Logo",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().padding(4.dp).clip(CircleShape),
+                                    tint = NeoColors.Yellow,
+                                    modifier = Modifier.size(40.dp),
                                 )
                                 step == 2 -> Icon(Icons.Default.AutoAwesome, null, tint = NeoColors.Yellow, modifier = Modifier.size(40.dp))
                                 else -> Icon(Icons.Default.AlternateEmail, null, tint = NeoColors.Yellow, modifier = Modifier.size(42.dp))

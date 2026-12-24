@@ -65,7 +65,7 @@ fun showBiometricPrompt(
     )
 
     val info = BiometricPrompt.PromptInfo.Builder()
-        .setTitle("PrernaReels Studio")
+        .setTitle("Creator Studio")
         .setSubtitle("Verify to unlock your creator space")
         .setAllowedAuthenticators(allowed)
         .build()

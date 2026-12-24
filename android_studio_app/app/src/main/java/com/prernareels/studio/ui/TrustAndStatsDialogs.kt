@@ -284,7 +284,7 @@ fun TrustAndShareDialog(
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text("Trust, Privacy & Security", fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 16.5.sp)
-                    Text("PrernaReels Studio v$APP_VERSION", color = GlassPalette.Gold, fontSize = 11.5.sp)
+                    Text("Creator Studio v$APP_VERSION", color = GlassPalette.Gold, fontSize = 11.5.sp)
                 }
             }
         },
