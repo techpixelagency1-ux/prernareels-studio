@@ -71,6 +71,8 @@ export default function StudioView({
   onOpenInbox,
   unreadMessages = 0,
   onTranslatePost,
+  onChangeFormat,
+  onToggleLanguage,
   onUpdateBrand,
   onOpenAccounts,
   batch,
@@ -405,11 +407,11 @@ export default function StudioView({
           <button
             type="button"
             className="v3-icon-action"
-            onClick={() =>
-              onUpdateBrand({
-                language: brandSettings.language === 'en' ? 'hi' : 'en',
-              })
-            }
+            onClick={() => {
+              const nextLang = brandSettings.language === 'en' ? 'hi' : 'en';
+              if (onToggleLanguage) onToggleLanguage(nextLang);
+              else onUpdateBrand({ language: nextLang });
+            }}
             title="Switch Language (English / Hindi)"
             aria-label="Switch Language"
             style={{ width: 'auto', padding: '0 8px', fontSize: 12, fontWeight: 700, gap: 4 }}
@@ -628,7 +630,10 @@ export default function StudioView({
                     key={f.id}
                     type="button"
                     className={`v3-chip ${brandSettings.format === f.id ? 'is-active' : ''}`}
-                    onClick={() => onUpdateBrand({ ...brandSettings, format: f.id })}
+                    onClick={() => {
+                      if (onChangeFormat) onChangeFormat(f.id);
+                      else onUpdateBrand({ ...brandSettings, format: f.id });
+                    }}
                   >
                     {f.ratio}
                   </button>

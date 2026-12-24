@@ -698,6 +698,25 @@ export default function App() {
     showToast('Custom quote added');
   };
 
+  const handleChangeFormat = (formatId) => {
+    updateActiveAccount({ format: formatId });
+    setBatch((prev) => prev.map((p) => ({ ...p, format: formatId })));
+    showToast(`Format set to ${formatId} ✓`);
+  };
+
+  const handleToggleLanguage = (nextLang) => {
+    const lang = nextLang === 'en' ? 'en' : 'hi';
+    const nextAcc = { ...activeAccount, language: lang };
+    updateActiveAccount({ language: lang, lastAutoBatchDate: getTodayIST() });
+    const count = activeAccount.dailyCount || 4;
+    const category = activeAccount.defaultCategory || 'all';
+    const { picked, nextUsed } = pickBalancedDailyQuotes(count, category, usedIds, lang);
+    const newPosts = picked.map((q, idx) => buildPostInstance(q, nextAcc, idx, count === 4));
+    setUsedIds(nextUsed);
+    setBatch(newPosts);
+    showToast(lang === 'en' ? 'Switched to English Quotes ✓' : 'हिन्दी कोट्स सक्रिय ✓');
+  };
+
   const handleApplyStyleToAll = (templateId) => {
     setBatch((prev) => prev.map((p) => ({ ...p, templateId })));
   };
@@ -743,6 +762,8 @@ export default function App() {
           onOpenInbox={() => setInboxOpen(true)}
           unreadMessages={unreadMessages}
           onTranslatePost={handleTranslatePost}
+          onChangeFormat={handleChangeFormat}
+          onToggleLanguage={handleToggleLanguage}
           onUpdateBrand={updateActiveAccount}
           onOpenAccounts={() => setAccountsModalOpen(true)}
           batch={batch}
@@ -812,8 +833,13 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         brandSettings={activeAccount}
         onSaveBrand={(next) => {
+          const langChanged = next.language && next.language !== activeAccount.language;
           updateActiveAccount(next);
-          showToast('Brand settings saved');
+          if (langChanged) {
+            handleToggleLanguage(next.language);
+          } else {
+            showToast('Brand settings saved');
+          }
         }}
         usedCount={usedIds.length}
         totalQuotes={CURATED_QUOTES.length}
