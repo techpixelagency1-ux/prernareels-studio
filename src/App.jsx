@@ -185,8 +185,16 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountsModalOpen, setAccountsModalOpen] = useState(false);
   const [appLockModalOpen, setAppLockModalOpen] = useState(false);
-  const [adminGateOpen, setAdminGateOpen] = useState(false);
-  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
+  const [adminGateOpen, setAdminGateOpen] = useState(
+    () =>
+      !isAdminSessionActive() &&
+      (window.location.hash === '#admin' || window.location.search.includes('admin=1'))
+  );
+  const [adminPanelOpen, setAdminPanelOpen] = useState(
+    () =>
+      isAdminSessionActive() &&
+      (window.location.hash === '#admin' || window.location.search.includes('admin=1'))
+  );
   const [inboxOpen, setInboxOpen] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
@@ -281,8 +289,14 @@ export default function App() {
       : 'Creator Studio — Daily Quote Cards';
   }, [isAdminMode]);
 
-  // Secret keyboard shortcut Ctrl+Shift+A to open hidden Admin gate
+  // Secret keyboard shortcut Ctrl+Shift+A or #admin URL hash to open Admin gate
   useEffect(() => {
+    const checkHash = () => {
+      if (window.location.hash === '#admin' || window.location.search.includes('admin=1')) {
+        if (isAdminMode) setAdminPanelOpen(true);
+        else setAdminGateOpen(true);
+      }
+    };
     const onKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
         e.preventDefault();
@@ -290,8 +304,12 @@ export default function App() {
         else setAdminGateOpen(true);
       }
     };
+    window.addEventListener('hashchange', checkHash);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('hashchange', checkHash);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [isAdminMode]);
 
   // Register device / IP for separate per-user messaging
