@@ -20,11 +20,27 @@ android {
         }
     }
 
+    signingConfigs {
+        create("ciRelease") {
+            val ks = file("ci-keystore.jks")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = "quotecraft_ci_store_2026"
+                keyAlias = "quotecraft"
+                keyPassword = "quotecraft_ci_store_2026"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (file("ci-keystore.jks").exists()) {
+                signingConfigs.getByName("ciRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
