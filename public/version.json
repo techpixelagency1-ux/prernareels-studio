@@ -1,8 +1,8 @@
 {
-  "version": "6.0.0",
+  "version": "7.0.0",
   "minApkVersion": "6.0.0",
-  "apkVersion": "6.0.0",
+  "apkVersion": "7.0.0",
   "apkUrl": "https://prernareels-studio.vercel.app/PrernaReels-Studio-v6.0-AndroidStudio.apk",
-  "updatedAt": "2026-12-23",
-  "notes": "v6.0 Major Feature: Animated Text Reels Studio (9:16 H.264 MP4)! 5 viral text animations (Typewriter, Word Pop, Line Slide, Fade Glow, Highlight), Ken Burns zoom, 8 luxury papers, bundled fonts, Save MP4 to Gallery & 1-Tap Share to Instagram Reels!"
+  "updatedAt": "2026-12-24",
+  "notes": "v7.0: Hidden Owner Admin Gate & Admin Panel, Customer Setup Wizard, IP/Device Per-User Messaging Inbox, and English + Hindi Support!"
 }
