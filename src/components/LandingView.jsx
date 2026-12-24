@@ -126,7 +126,7 @@ export default function LandingView({ brandSettings, isAdminMode = false, onSecr
                   Launch Creator Studio <ArrowRight size={17} />
                 </button>
                 <a href={APK_DOWNLOAD_URL} className="v3-btn v3-btn-outline-light v3-btn-lg">
-                  <Smartphone size={17} /> Get Native APK v6.0
+                  <Smartphone size={17} /> Get Native APK v7.0
                 </a>
               </div>
 
