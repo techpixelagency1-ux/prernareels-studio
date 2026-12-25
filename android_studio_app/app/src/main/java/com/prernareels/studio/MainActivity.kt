@@ -472,6 +472,36 @@ private fun PrernaReelsNativeApp(
         return
     }
 
+    if (showAdminPanel && isAdminMode) {
+        AdminPanelScreen(
+            adminPassword = adminPassword,
+            onPasswordUpdated = { adminPassword = it },
+            onLockAdmin = {
+                isAdminMode = false
+                adminPassword = ""
+                val custAccs = repo.loadAccounts(isAdminMode = false)
+                accounts = custAccs
+                activeId = custAccs.first().id
+                repo.saveActiveAccountId(activeId)
+                batch = repo.loadPosts(activeId, "batch").ifEmpty { repo.buildDailyBatch(custAccs.first(), custAccs.first().dailyCount) }
+                library = repo.loadPosts(activeId, "library")
+                Toast.makeText(ctx, "Admin locked", Toast.LENGTH_SHORT).show()
+            },
+            onBack = { showAdminPanel = false },
+        )
+        return
+    }
+
+    if (showInbox) {
+        UserInboxScreen(
+            deviceId = deviceId,
+            language = active.language,
+            onBack = { showInbox = false },
+            onReadAll = { unreadMessages = 0 },
+        )
+        return
+    }
+
     // Smart Android Back Press Navigation — NEVER accidentally closes the app!
     BackHandler {
         when {
@@ -1995,34 +2025,6 @@ private fun PrernaReelsNativeApp(
                 showAdminPanel = true
                 Toast.makeText(ctx, "Admin unlocked · PrernaReels active", Toast.LENGTH_SHORT).show()
             },
-        )
-    }
-
-    if (showAdminPanel && isAdminMode) {
-        AdminPanelDialog(
-            adminPassword = adminPassword,
-            onPasswordUpdated = { adminPassword = it },
-            onLockAdmin = {
-                isAdminMode = false
-                adminPassword = ""
-                val custAccs = repo.loadAccounts(isAdminMode = false)
-                accounts = custAccs
-                activeId = custAccs.first().id
-                repo.saveActiveAccountId(activeId)
-                batch = repo.loadPosts(activeId, "batch").ifEmpty { repo.buildDailyBatch(custAccs.first(), custAccs.first().dailyCount) }
-                library = repo.loadPosts(activeId, "library")
-                Toast.makeText(ctx, "Admin locked", Toast.LENGTH_SHORT).show()
-            },
-            onDismiss = { showAdminPanel = false },
-        )
-    }
-
-    if (showInbox) {
-        UserInboxDialog(
-            deviceId = deviceId,
-            language = active.language,
-            onDismiss = { showInbox = false },
-            onReadAll = { unreadMessages = 0 },
         )
     }
 

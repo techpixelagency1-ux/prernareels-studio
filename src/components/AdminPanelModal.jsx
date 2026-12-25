@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  X,
+  ArrowLeft,
   RefreshCw,
   Send,
   Shield,
@@ -143,14 +143,33 @@ export default function AdminPanelModal({ isOpen, onClose, onLockAdmin, onToast 
   if (!isOpen) return null;
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="admin-panel-title">
-      <div className="modal-card modal-wide" style={{ maxWidth: 860, padding: 0, overflow: 'hidden', borderRadius: 20 }}>
-        <div className="modal-header" style={{ padding: '16px 20px', background: '#1c1614', color: '#fff' }}>
-          <div>
-            <p className="eyebrow" style={{ color: '#f3d26c' }}>PRERNAREELS OWNER CONSOLE</p>
-            <h2 id="admin-panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#fff' }}>
-              <Shield size={18} /> Admin Messenger
-            </h2>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="admin-panel-title"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1200,
+        background: '#faf7f2',
+        display: 'flex',
+        flexDirection: 'column',
+        width: '100vw',
+        height: '100dvh',
+      }}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, width: '100%', height: '100%', overflow: 'hidden' }}>
+        <div className="modal-header" style={{ padding: '14px 20px', background: '#1c1614', color: '#fff' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="Back" style={{ color: '#fff', background: 'rgba(255,255,255,0.08)' }}>
+              <ArrowLeft size={18} />
+            </button>
+            <div>
+              <p className="eyebrow" style={{ color: '#f3d26c', margin: 0 }}>PRERNAREELS OWNER CONSOLE</p>
+              <h2 id="admin-panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#fff', margin: 0 }}>
+                <Shield size={18} /> Admin Messenger
+              </h2>
+            </div>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <button
@@ -173,9 +192,6 @@ export default function AdminPanelModal({ isOpen, onClose, onLockAdmin, onToast 
               title="Exit Admin Mode and hide PrernaReels"
             >
               <Lock size={14} /> Lock Admin
-            </button>
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" style={{ color: '#fff' }}>
-              <X size={18} />
             </button>
           </div>
         </div>
@@ -200,9 +216,9 @@ export default function AdminPanelModal({ isOpen, onClose, onLockAdmin, onToast 
           </span>
         </div>
 
-        <div className="modal-body" style={{ padding: 0 }}>
+        <div className="modal-body" style={{ padding: 0, flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           {tab === 'devices' ? (
-            <div style={{ display: 'grid', gridTemplateColumns: '290px 1fr', height: 440 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '300px 1fr', flex: 1, minHeight: 0 }}>
               {/* Left Contacts / Devices List */}
               <div style={{ borderRight: '1px solid rgba(0,0,0,0.08)', overflowY: 'auto', padding: 12, background: '#fff' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -295,7 +311,7 @@ export default function AdminPanelModal({ isOpen, onClose, onLockAdmin, onToast 
               </div>
 
               {/* Right Messenger Thread */}
-              <div style={{ display: 'flex', flexDirection: 'column', height: 440, background: '#f5f1eb' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, background: '#f5f1eb' }}>
                 {!selectedDevice ? (
                   <div style={{ margin: 'auto', textAlign: 'center', opacity: 0.65, fontSize: 13, maxWidth: 280 }}>
                     <div style={{ fontSize: 30, marginBottom: 8 }}>💬</div>

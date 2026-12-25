@@ -1,8 +1,8 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "minApkVersion": "1.0.0",
-  "apkVersion": "1.0.2",
-  "apkUrl": "https://prernareels-studio.vercel.app/QuoteCraft-Studio-v1.0.2.apk",
+  "apkVersion": "1.0.3",
+  "apkUrl": "https://prernareels-studio.vercel.app/QuoteCraft-Studio-v1.0.3.apk",
   "updatedAt": "2026-12-25",
-  "notes": "QuoteCraft Studio v1.0.2: Pro Reels Video Editor! Multi-Clip Timeline, Transitions (Crossfade/Slide/Zoom), Background Music Muxing, Color Filters, Speed (0.5x-2x) & Text Position!"
+  "notes": "QuoteCraft Studio v1.0.3: Full-Screen Instagram/Facebook-Style Messenger & Admin Chat!"
 }

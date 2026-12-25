@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, Send, CheckCheck, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Send, CheckCheck, RefreshCw } from 'lucide-react';
 import {
   fetchDeviceMessages,
   getOrCreateDeviceId,
@@ -56,18 +56,32 @@ export default function UserInboxModal({ isOpen, onClose, language = 'en', onRea
   const isHi = language === 'hi';
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="user-inbox-title">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="user-inbox-title"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1200,
+        background: '#f5f1eb',
+        display: 'flex',
+        flexDirection: 'column',
+        width: '100vw',
+        height: '100dvh',
+      }}
+    >
       <div
-        className="modal-card"
         style={{
-          maxWidth: 440,
-          padding: 0,
-          overflow: 'hidden',
-          borderRadius: 20,
           display: 'flex',
           flexDirection: 'column',
-          height: 540,
-          maxHeight: '85vh',
+          flex: 1,
+          width: '100%',
+          maxWidth: 760,
+          margin: '0 auto',
+          background: '#fff',
+          boxShadow: '0 0 32px rgba(0,0,0,0.08)',
+          height: '100%',
         }}
       >
         {/* Messenger Header */}
@@ -82,6 +96,15 @@ export default function UserInboxModal({ isOpen, onClose, language = 'en', onRea
             borderBottom: '1px solid rgba(255,255,255,0.08)',
           }}
         >
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label="Back"
+            style={{ color: '#fff', background: 'rgba(255,255,255,0.08)' }}
+          >
+            <ArrowLeft size={18} />
+          </button>
           <div style={{ position: 'relative' }}>
             <div
               style={{
@@ -127,15 +150,6 @@ export default function UserInboxModal({ isOpen, onClose, language = 'en', onRea
             style={{ color: '#fff', background: 'rgba(255,255,255,0.08)' }}
           >
             <RefreshCw size={15} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onClose}
-            aria-label="Close"
-            style={{ color: '#fff', background: 'rgba(255,255,255,0.08)' }}
-          >
-            <X size={17} />
           </button>
         </div>
 
