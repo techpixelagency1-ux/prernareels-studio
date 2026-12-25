@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -31,6 +33,21 @@ enum class ReelAnimation(val id: String, val label: String) {
     HIGHLIGHT("highlight", "Highlight"),
 }
 
+enum class ReelFilter(val id: String, val label: String) {
+    NONE("none", "Original"),
+    WARM_GOLD("warm_gold", "Warm Gold"),
+    MOODY("moody", "Moody"),
+    VINTAGE("vintage", "Vintage"),
+    NOIR("noir", "B&W Noir"),
+    VIVID("vivid", "Vivid"),
+}
+
+enum class ReelTransition(val id: String, val label: String) {
+    CROSSFADE("crossfade", "Crossfade"),
+    SLIDE_LEFT("slide", "Slide"),
+    ZOOM_IN("zoom", "Zoom Cut"),
+}
+
 data class ReelConfig(
     val text: String,
     val caption: String,
@@ -43,8 +60,16 @@ data class ReelConfig(
     val showWatermark: Boolean = true,
     val showProgressBar: Boolean = true,
     val showEndingCta: Boolean = true,
+    val showSignature: Boolean = true,
     val logoPos: LogoPosition = LogoPosition.TOP_RIGHT,
     val customBgPath: String = "",
+    val clipPaths: List<String> = emptyList(),
+    val transition: ReelTransition = ReelTransition.CROSSFADE,
+    val filter: ReelFilter = ReelFilter.NONE,
+    val speed: Float = 1.0f,
+    val textYOffset: Float = 0f, // -0.18f .. 0.18f
+    val audioUriString: String = "",
+    val audioName: String = "",
 )
 
 object ReelFrameRenderer {
@@ -92,22 +117,51 @@ object ReelFrameRenderer {
         val p = progress.coerceIn(0f, 1f)
         val scale = w.toFloat() / 720f
         val tpl = templateById(config.templateId)
-        val hasCustomBg = config.customBgPath.isNotBlank() && File(config.customBgPath).exists()
-        val bgBmp = (if (hasCustomBg) getFileBitmap(config.customBgPath) else null)
+        val validClips = config.clipPaths.filter { it.isNotBlank() && File(it).exists() }
+        val hasCustomBg = validClips.isNotEmpty() || (config.customBgPath.isNotBlank() && File(config.customBgPath).exists())
+        val fallbackBmp = (if (config.customBgPath.isNotBlank()) getFileBitmap(config.customBgPath) else null)
             ?: getDrawableBitmap(ctx, tpl.drawableRes)
+
+        val filterPaint = buildFilterPaint(config.filter)
 
         // Base backdrop color
         canvas.drawColor(tpl.outerColor)
 
-        // Full 9:16 background with subtle Ken Burns slow zoom (1.00 -> 1.07)
-        if (bgBmp != null) {
-            val zoom = 1f + p * 0.07f
-            // Soft outer fill across full 9:16 frame
-            drawCenterCrop(canvas, bgBmp, RectF(0f, 0f, w.toFloat(), h.toFloat()), zoom, null)
-            // Soft vignette for crisp readability on Reels
-            val scrimColorTop = if (tpl.isDark || hasCustomBg) Color.argb(120, 6, 4, 12) else Color.argb(55, 18, 12, 10)
-            val scrimColorMid = if (tpl.isDark || hasCustomBg) Color.argb(90, 8, 5, 16) else Color.argb(20, 255, 250, 245)
-            val scrimColorBot = if (tpl.isDark || hasCustomBg) Color.argb(150, 6, 4, 12) else Color.argb(90, 24, 16, 12)
+        // Multi-clip timeline background with CapCut-style transitions + Ken Burns zoom
+        if (validClips.size > 1) {
+            val n = validClips.size
+            val segLen = 1f / n
+            val idx = (p / segLen).toInt().coerceIn(0, n - 1)
+            val localP = ((p - idx * segLen) / segLen).coerceIn(0f, 1f)
+            val curBmp = getFileBitmap(validClips[idx]) ?: fallbackBmp
+            val nextBmp = if (idx + 1 < n) getFileBitmap(validClips[idx + 1]) ?: fallbackBmp else curBmp
+
+            val transStart = 0.78f
+            if (curBmp != null) {
+                val zoom = 1f + localP * 0.08f
+                drawCenterCrop(canvas, curBmp, RectF(0f, 0f, w.toFloat(), h.toFloat()), zoom, filterPaint)
+            }
+            if (idx + 1 < n && localP > transStart && nextBmp != null) {
+                val t = ((localP - transStart) / (1f - transStart)).coerceIn(0f, 1f)
+                val eased = easeOutCubic(t)
+                when (config.transition) {
+                    ReelTransition.CROSSFADE -> {
+                        val tp = (filterPaint ?: Paint()).apply { alpha = (eased * 255).toInt() }
+                        drawCenterCrop(canvas, nextBmp, RectF(0f, 0f, w.toFloat(), h.toFloat()), 1f, tp)
+                    }
+                    ReelTransition.SLIDE_LEFT -> {
+                        val offsetX = w * (1f - eased)
+                        drawCenterCrop(canvas, nextBmp, RectF(offsetX, 0f, offsetX + w.toFloat(), h.toFloat()), 1f, filterPaint)
+                    }
+                    ReelTransition.ZOOM_IN -> {
+                        val tp = (filterPaint ?: Paint()).apply { alpha = (eased * 255).toInt() }
+                        drawCenterCrop(canvas, nextBmp, RectF(0f, 0f, w.toFloat(), h.toFloat()), 1.18f - eased * 0.18f, tp)
+                    }
+                }
+            }
+            val scrimColorTop = Color.argb(120, 6, 4, 12)
+            val scrimColorMid = Color.argb(90, 8, 5, 16)
+            val scrimColorBot = Color.argb(150, 6, 4, 12)
             val grad = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
                 intArrayOf(scrimColorTop, scrimColorMid, scrimColorBot),
@@ -115,6 +169,22 @@ object ReelFrameRenderer {
                 Shader.TileMode.CLAMP,
             )
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply { shader = grad })
+        } else {
+            val bgBmp = validClips.firstOrNull()?.let { getFileBitmap(it) } ?: fallbackBmp
+            if (bgBmp != null) {
+                val zoom = 1f + p * 0.07f
+                drawCenterCrop(canvas, bgBmp, RectF(0f, 0f, w.toFloat(), h.toFloat()), zoom, filterPaint)
+                val scrimColorTop = if (tpl.isDark || hasCustomBg) Color.argb(120, 6, 4, 12) else Color.argb(55, 18, 12, 10)
+                val scrimColorMid = if (tpl.isDark || hasCustomBg) Color.argb(90, 8, 5, 16) else Color.argb(20, 255, 250, 245)
+                val scrimColorBot = if (tpl.isDark || hasCustomBg) Color.argb(150, 6, 4, 12) else Color.argb(90, 24, 16, 12)
+                val grad = LinearGradient(
+                    0f, 0f, 0f, h.toFloat(),
+                    intArrayOf(scrimColorTop, scrimColorMid, scrimColorBot),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply { shader = grad })
+            }
         }
 
         // Paper safe card frame for non-dark templates so text always sits on clean space
@@ -124,10 +194,11 @@ object ReelFrameRenderer {
         val accentPurple = Color.parseColor("#8B5CF6")
 
         // Subtle glass backdrop plate behind text for non-full-bleed readability on light/dark papers
+        val yShift = h * config.textYOffset.coerceIn(-0.18f, 0.18f)
         val cardLeft = w * 0.09f
         val cardRight = w * 0.91f
-        val cardTop = h * 0.25f
-        val cardBot = h * 0.72f
+        val cardTop = h * 0.25f + yShift
+        val cardBot = h * 0.72f + yShift
         if (!isDark) {
             val plateRect = RectF(cardLeft, cardTop, cardRight, cardBot)
             val platePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -361,6 +432,20 @@ object ReelFrameRenderer {
             }
         }
 
+        // Cursive Pen Signature
+        if (config.showSignature && account.displayName.isNotBlank() && p > 0.25f) {
+            val sigAlpha = easeOutCubic(((p - 0.25f) / 0.2f).coerceIn(0f, 1f))
+            val sigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (isDark) accentYellow else tpl.mutedColor
+                textSize = 30f * scale
+                typeface = Typeface.create("cursive", Typeface.BOLD_ITALIC)
+                textAlign = Paint.Align.CENTER
+                alpha = (sigAlpha * 235).toInt()
+            }
+            val sigLabel = "~ ${account.displayName.trim()}"
+            canvas.drawText(sigLabel, w / 2f, cardBot - 82f * scale, sigPaint)
+        }
+
         // Ending CTA ("Save & Follow @handle") smoothly fades in during final 22%
         if (config.showEndingCta && p > 0.72f) {
             val ctaAlpha = easeOutCubic(((p - 0.72f) / 0.16f).coerceIn(0f, 1f))
@@ -397,6 +482,43 @@ object ReelFrameRenderer {
                 RectF(barLeft, barY, barLeft + barW * p, barY + 7f * scale),
                 8f, 8f, fillPaint
             )
+        }
+    }
+
+    private fun buildFilterPaint(filter: ReelFilter): Paint? {
+        if (filter == ReelFilter.NONE) return null
+        val cm = ColorMatrix()
+        when (filter) {
+            ReelFilter.WARM_GOLD -> cm.set(
+                floatArrayOf(
+                    1.12f, 0.05f, 0f, 0f, 8f,
+                    0f, 1.03f, 0f, 0f, 2f,
+                    0f, 0f, 0.86f, 0f, -6f,
+                    0f, 0f, 0f, 1f, 0f,
+                )
+            )
+            ReelFilter.MOODY -> cm.set(
+                floatArrayOf(
+                    0.85f, 0f, 0f, 0f, -12f,
+                    0f, 0.88f, 0f, 0f, -10f,
+                    0f, 0f, 0.98f, 0f, -2f,
+                    0f, 0f, 0f, 1f, 0f,
+                )
+            )
+            ReelFilter.VINTAGE -> cm.set(
+                floatArrayOf(
+                    0.393f, 0.769f, 0.189f, 0f, 0f,
+                    0.349f, 0.686f, 0.168f, 0f, 0f,
+                    0.272f, 0.534f, 0.131f, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f,
+                )
+            )
+            ReelFilter.NOIR -> cm.setSaturation(0f)
+            ReelFilter.VIVID -> cm.setSaturation(1.38f)
+            ReelFilter.NONE -> Unit
+        }
+        return Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(cm)
         }
     }
 

@@ -40,15 +40,15 @@ jobs:
         working-directory: android_studio_app
         run: ./gradlew assembleRelease
 
-      - name: Publish QuoteCraft Studio v1.0.1 APK to public/
+      - name: Publish QuoteCraft Studio v1.0.2 APK to public/
         run: |
-          cp android_studio_app/app/build/outputs/apk/release/app-release.apk public/QuoteCraft-Studio-v1.0.1.apk
+          cp android_studio_app/app/build/outputs/apk/release/app-release.apk public/QuoteCraft-Studio-v1.0.2.apk
 
       - name: Commit and push built APK
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add android_studio_app/app/ci-keystore.jks public/QuoteCraft-Studio-v1.0.1.apk
+          git add android_studio_app/app/ci-keystore.jks public/QuoteCraft-Studio-v1.0.2.apk
           if ! git diff --cached --quiet; then
             git commit -m "Build & publish PrernaReels-Studio-v7.0-AndroidStudio.apk [skip ci]"
             git push

@@ -8,8 +8,10 @@ import android.graphics.Canvas
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -43,7 +45,8 @@ object ReelVideoExporter {
             }
         }
         val outFile = File(dir, "reel_export_${System.currentTimeMillis()}.mp4")
-        val totalFrames = (config.durationSec.coerceIn(3, 15) * FPS)
+        val effectiveSec = (config.durationSec.toFloat() / config.speed.coerceIn(0.5f, 2.0f)).coerceIn(2f, 20f)
+        val totalFrames = (effectiveSec * FPS).toInt().coerceAtLeast(48)
 
         var encoder: MediaCodec? = null
         var muxer: MediaMuxer? = null
@@ -153,7 +156,10 @@ object ReelVideoExporter {
             }
 
             if (outFile.exists() && outFile.length() > 15_000L) {
-                Result.success(outFile)
+                val finalFile = if (config.audioUriString.isNotBlank()) {
+                    tryMuxAudioTrack(ctx, outFile, config.audioUriString, (effectiveSec * 1_000_000L).toLong())
+                } else outFile
+                Result.success(finalFile)
             } else {
                 Result.failure(IllegalStateException("Video file was empty or incomplete."))
             }
@@ -259,5 +265,87 @@ object ReelVideoExporter {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         ctx.startActivity(Intent.createChooser(intent, "Share Reel to Instagram"))
+    }
+
+    private fun tryMuxAudioTrack(ctx: Context, videoFile: File, audioUriStr: String, maxDurationUs: Long): File {
+        val merged = File(videoFile.parentFile, "reel_av_${System.currentTimeMillis()}.mp4")
+        val videoEx = MediaExtractor()
+        val audioEx = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        return try {
+            videoEx.setDataSource(videoFile.absolutePath)
+            audioEx.setDataSource(ctx, Uri.parse(audioUriStr), null)
+
+            var vTrack = -1
+            for (i in 0 until videoEx.trackCount) {
+                val fmt = videoEx.getTrackFormat(i)
+                if (fmt.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true) {
+                    vTrack = i
+                    break
+                }
+            }
+            var aTrack = -1
+            for (i in 0 until audioEx.trackCount) {
+                val fmt = audioEx.getTrackFormat(i)
+                val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
+                if (mime == MediaFormat.MIMETYPE_AUDIO_AAC || mime.startsWith("audio/mp4")) {
+                    aTrack = i
+                    break
+                }
+            }
+            if (vTrack < 0 || aTrack < 0) return videoFile
+
+            videoEx.selectTrack(vTrack)
+            audioEx.selectTrack(aTrack)
+
+            muxer = MediaMuxer(merged.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val outV = muxer.addTrack(videoEx.getTrackFormat(vTrack))
+            val outA = muxer.addTrack(audioEx.getTrackFormat(aTrack))
+            muxer.start()
+
+            val buf = java.nio.ByteBuffer.allocate(512 * 1024)
+            val info = MediaCodec.BufferInfo()
+
+            while (true) {
+                val size = videoEx.readSampleData(buf, 0)
+                if (size < 0) break
+                info.offset = 0
+                info.size = size
+                info.presentationTimeUs = videoEx.sampleTime
+                info.flags = if ((videoEx.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                muxer.writeSampleData(outV, buf, info)
+                videoEx.advance()
+            }
+
+            while (true) {
+                val size = audioEx.readSampleData(buf, 0)
+                if (size < 0) break
+                val pts = audioEx.sampleTime
+                if (pts > maxDurationUs) break
+                info.offset = 0
+                info.size = size
+                info.presentationTimeUs = pts
+                info.flags = if ((audioEx.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                muxer.writeSampleData(outA, buf, info)
+                audioEx.advance()
+            }
+
+            muxer.stop()
+            muxer.release()
+            muxer = null
+            if (merged.exists() && merged.length() > 15_000L) {
+                runCatching { videoFile.delete() }
+                merged
+            } else {
+                videoFile
+            }
+        } catch (_: Exception) {
+            runCatching { merged.delete() }
+            videoFile
+        } finally {
+            runCatching { muxer?.release() }
+            runCatching { videoEx.release() }
+            runCatching { audioEx.release() }
+        }
     }
 }
